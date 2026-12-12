@@ -8,6 +8,62 @@ function createArena(skins, name, random = Math.random) {
   const pilots = []
   const food = []
   const feedback = []
+  // Index once per fixed tick instead of scanning every token for each cell.
+  // Reuse buckets and their backing arrays. Moving a token updates its bucket
+  // immediately so the next pilot can collect it in this same tick.
+  const bucketSize = 120
+  const bucketWidth = Math.ceil(size/bucketSize)
+  const foodBuckets = Array.from(
+    {length:bucketWidth*bucketWidth},()=>({items:[],count:0})
+  )
+  function bucketKey(x,y) {
+    const bx=Math.min(bucketWidth-1,Math.max(0,Math.floor(x/bucketSize)))
+    const by=Math.min(bucketWidth-1,Math.max(0,Math.floor(y/bucketSize)))
+    return by*bucketWidth+bx
+  }
+  function indexFood(f,index) {
+    const key=bucketKey(f.x,f.y)
+    const bucket=foodBuckets[key]
+    bucket.items[bucket.count++]=f
+    f._spatialCell=key
+    if (index!==undefined) f._spatialIndex=index
+  }
+  function rebuildFoodIndex() {
+    for (const bucket of foodBuckets) bucket.count=0
+    for (let i=0;i<food.length;i++) indexFood(food[i],i)
+  }
+  function removeFood(f) {
+    const bucket=foodBuckets[f._spatialCell]
+    for (let i=0;i<bucket.count;i++) {
+      if (bucket.items[i]!==f) continue
+      bucket.items[i]=bucket.items[--bucket.count]
+      break
+    }
+  }
+  function moveFood(f,x,y) {
+    const key=f._spatialCell
+    const next=bucketKey(x,y)
+    f.x=x;f.y=y
+    if (key===next) return
+    removeFood(f)
+    indexFood(f,f._spatialIndex)
+  }
+  function nearbyFood(x,y,range) {
+    const found=[]
+    const left=Math.floor((x-range)/bucketSize), right=Math.floor((x+range)/bucketSize)
+    const top=Math.floor((y-range)/bucketSize), bottom=Math.floor((y+range)/bucketSize)
+    for(let ix=left;ix<=right;ix++) for(let iy=top;iy<=bottom;iy++) {
+      if (ix<0 || iy<0 || ix>=bucketWidth || iy>=bucketWidth) continue
+      const bucket=foodBuckets[iy*bucketWidth+ix]
+      for (let i=0;i<bucket.count;i++) {
+        const f=bucket.items[i]
+        if (Math.abs(f.x-x)<=range && Math.abs(f.y-y)<=range) found.push(f)
+      }
+    }
+    // Preserve reverse pickup order and seeded respawns across grid boundaries.
+    if (found.length>1) found.sort((a,b)=>b._spatialIndex-a._spatialIndex)
+    return found
+  }
   const game = {
     pilots, food, size, radius, feedback, step, dash, split, eject,
     collected:0, spent:0, stolen:0,
@@ -86,6 +142,7 @@ function createArena(skins, name, random = Math.random) {
     food.push({kind:'packet',owner:p,age:0,
       x:clamp(c.x+p.aimX*offset,12), y:clamp(c.y+p.aimY*offset,12),
       vx:p.aimX*840,vy:p.aimY*840})
+    indexFood(food[food.length-1],food.length-1)
     c.vx-=p.aimX*190
     c.vy-=p.aimY*190
     p.ejectWait=.32
@@ -167,16 +224,13 @@ function createArena(skins, name, random = Math.random) {
       c.vy *= Math.exp(-5*dt)
       if (c.mass>180) c.mass -= (c.mass-180)*.028*dt
       const reach=r+(burst || p.haste ? 90 : 24)
-      for (let i=food.length-1;i>=0;i--) {
-        const f=food[i]
-        if (Math.abs(c.x-f.x)>reach || Math.abs(c.y-f.y)>reach) continue
+      for (const f of nearbyFood(c.x,c.y,reach)) {
         if (f.owner===p && f.age<.8) continue
         const d=distance(c,f)
         if (d>reach) continue
         if (d>r+4) {
           const pull=Math.min(1,dt*(burst ? 650 : 330)/d)
-          f.x+=(c.x-f.x)*pull
-          f.y+=(c.y-f.y)*pull
+          moveFood(f,f.x+(c.x-f.x)*pull,f.y+(c.y-f.y)*pull)
           continue
         }
         const value=f.owner?10:f.kind==='gold'?20:2
@@ -200,8 +254,14 @@ function createArena(skins, name, random = Math.random) {
             feedback[feedback.length-1].total=value
           }
         }
-        if (f.owner) food.splice(i,1)
-        else {f.x=position(); f.y=position()}
+        if (f.owner) {
+          removeFood(f)
+          const index=food.indexOf(f)
+          if (index!==-1) {
+            food.splice(index,1)
+            rebuildFoodIndex()
+          }
+        } else moveFood(f,position(),position())
       }
     }
     center(p)
@@ -257,16 +317,18 @@ function createArena(skins, name, random = Math.random) {
       if ((feedback[i].life-=dt)<=0) feedback.splice(i,1)
     }
     steer(me,dx,dy)
+    rebuildFoodIndex()
+    let expired=false
     for (let i=food.length-1;i>=0;i--) {
       const f=food[i]
       if (!f.owner) break // ejected packets are appended after permanent tokens
       f.age+=dt
-      if (f.age>=12) {food.splice(i,1);continue}
-      f.x=clamp(f.x+f.vx*dt,12)
-      f.y=clamp(f.y+f.vy*dt,12)
+      if (f.age>=12) {removeFood(f);food.splice(i,1);expired=true;continue}
+      moveFood(f,clamp(f.x+f.vx*dt,12),clamp(f.y+f.vy*dt,12))
       f.vx*=Math.exp(-3.3*dt)
       f.vy*=Math.exp(-3.3*dt)
     }
+    if (expired) rebuildFoodIndex()
     for (const p of pilots) move(p,dt)
     collide()
     rank()

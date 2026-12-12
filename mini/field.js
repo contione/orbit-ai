@@ -83,7 +83,12 @@ function drawField(p,s,platform) {
     const margin=small?131:168
     const x=Math.max(margin,Math.min(w-margin,cx+c.x*zoom))
     const tagY=cy+(c.y-g.radius(c.mass))*zoom-(a===order[0]?51:29)
-    if (tagY<top+72 || tagY>h-30) continue
+    if (tagY<top+89 || tagY>h-30) continue
+    if (a!==me) {
+      if ((me.shield || me.haste || s.tip) && tagY<top+121 && Math.abs(x-w/2)<margin+84) continue
+      if (!small && tagY<top+315 && x+margin>w-220) continue
+      if (tagY>h-(platform.touch?191:95) && x+margin>w-(small?252:394)) continue
+    }
     if (a!==me && (Math.abs(tagY-(h+top)/2)<g.radius(me.mass)*zoom+28 && Math.abs(x-w/2)<margin+g.radius(me.mass)*zoom ||
       tags.some(tag=>Math.abs(tag.y-tagY)<35 && Math.abs(tag.x-x)<margin*2))) continue
     tags.push({x,y:tagY})

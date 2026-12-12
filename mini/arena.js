@@ -1,0 +1,280 @@
+/* Fixed-step simulation, identical on WeChat and the web. Coordinates are world units. */
+function createArena(skins, name, random = Math.random) {
+  const size = 3000
+  const radius = mass => Math.sqrt(mass) * 4.5
+  const clamp = (v, pad) => Math.min(size - pad, Math.max(pad, v))
+  const position = () => 75 + random() * (size - 150)
+  const distance = (a,b) => Math.hypot(a.x - b.x, a.y - b.y)
+  const pilots = []
+  const food = []
+  const feedback = []
+  const game = {
+    pilots, food, size, radius, feedback, step, dash, split, eject,
+    collected:0, spent:0, stolen:0,
+    time: 120, kills: 0, peak: 100, rank: 1, end: '', order: []
+  }
+
+  function spawn(p, first) {
+    let x = size/2, y = size/2
+    if (p.bot) {
+      for (let tries = 0; tries < 40; tries++) {
+        x = position()
+        y = position()
+        if (!pilots.some(q => q !== p && q.cells.some(c =>
+          distance(c,{x,y}) < radius(c.mass) + (q.bot ? 140 : 320)))) break
+      }
+    }
+    const mass = !p.bot ? 100 : Math.round(34 + random() * (first ? 96 : 64))
+    Object.assign(p, {
+      x, y, mass, cells:[{x,y,mass,vx:0,vy:0}], shield: p.bot ? (first ? 3 : 2) : 7,
+      dx:0, dy:0, aimX:1, aimY:0, cooldown:0, boost:0, merge:0,
+      think: random() * .25, haste:0, burstLabel:0, ejectWait:0
+    })
+  }
+
+  for (const skin of skins.slice(0,24)) {
+    const bot = pilots.length > 0
+    const pilot = {skin, bot, name:bot ? skin.name : name || skin.name}
+    spawn(pilot,true)
+    pilots.push(pilot)
+  }
+  const me = game.me = pilots[0]
+  for (let i=0;i<1050;i++) {
+    const kind = i < 22 ? 'gold' : i < 34 ? 'bolt' : 'token'
+    food.push({x:position(),y:position(),kind,color:i%6})
+  }
+  Object.assign(food[0], {x:1680,y:1410})
+  Object.assign(food[22], {x:1250,y:1610})
+  rank()
+
+  function rank() {
+    game.order = pilots.slice().sort((a,b)=>b.mass-a.mass)
+    game.rank = game.order.indexOf(me)+1
+    game.peak = Math.max(game.peak, Math.round(me.mass))
+  }
+
+  function emit(c,label,kind) {
+    feedback.push({x:c.x,y:c.y-radius(c.mass),label,kind,life:.75})
+  }
+
+  function steer(p,dx,dy) {
+    const len = Math.hypot(dx,dy)
+    p.dx = dx/Math.max(1,len)
+    p.dy = dy/Math.max(1,len)
+    if (len>.05) {
+      p.aimX = dx/len
+      p.aimY = dy/len
+    }
+  }
+
+  function dash(p=me) {
+    if (p.cooldown>0 || game.end) return false
+    p.boost = .6
+    p.burstLabel = 1.7
+    p.cooldown = 4
+    return true
+  }
+
+  // A packet is real, transferable mass. The owner has a short pickup lock
+  // so it can clear the leading edge even while the owner is dashing.
+  function eject(p=me) {
+    if (p.ejectWait>0 || game.end || !p.cells.length) return false
+    const c=p.cells.reduce((a,b)=>a.mass>b.mass?a:b)
+    if (c.mass<32) return false
+    c.mass-=10
+    const offset=radius(c.mass)+16
+    food.push({kind:'packet',owner:p,age:0,
+      x:clamp(c.x+p.aimX*offset,12), y:clamp(c.y+p.aimY*offset,12),
+      vx:p.aimX*840,vy:p.aimY*840})
+    c.vx-=p.aimX*190
+    c.vy-=p.aimY*190
+    p.ejectWait=.32
+    center(p)
+    if (p===me) {
+      game.spent+=10
+      emit(c,'−10 Token','eject')
+    }
+    return true
+  }
+
+  function split(p=me) {
+    if (p.merge>0 || game.end || p.cells.length!==1 || p.mass<80) return false
+    const c = p.cells[0]
+    c.mass /= 2
+    const r = radius(c.mass)
+    c.vx = -p.aimX * 125
+    c.vy = -p.aimY * 125
+    p.cells.push({x:clamp(c.x+p.aimX*r,r), y:clamp(c.y+p.aimY*r,r),
+      mass:c.mass, vx:p.aimX*1260, vy:p.aimY*1260})
+    p.merge = 6
+    return true
+  }
+
+  // Short-sighted steering lets a human player lead a chase or cut across it.
+  function plan(p) {
+    p.think = .18 + random() * .21
+    let target, best=0, danger=false
+    for (const q of pilots) {
+      if (q===p || q.shield>0) continue
+      for (const c of q.cells) {
+        const d = distance(c,p)
+        if (d>420) continue
+        const run = c.mass > p.cells[0].mass*1.18
+        const hunt = c.mass*1.22 < p.cells[0].mass
+        const weight = run ? 3.1 : hunt ? 1.4 : 0
+        const score = weight * (420-d)
+        if (score>best) {target=c; best=score; danger=run}
+      }
+    }
+    if (!target) {
+      for (const f of food) {
+        const dx=f.x-p.x, dy=f.y-p.y
+        if (f.owner===p && f.age<.8) continue
+        const score = (f.kind==='token' ? 1 : f.owner ? 14 : 10)/(dx*dx+dy*dy+1)
+        if (score>best) {target=f; best=score}
+      }
+    }
+    if (!target) return
+    const dir = danger ? -1 : 1
+    let dx=(target.x-p.x)*dir, dy=(target.y-p.y)*dir
+    if (danger && (p.x<150 || p.x>size-150)) dx=(size/2-p.x)*.15
+    if (danger && (p.y<150 || p.y>size-150)) dy=(size/2-p.y)*.15
+    steer(p,dx,dy)
+    if (danger && random()<.23) dash(p)
+    if (p.mass>145 && !danger && !target.mass && random()<.013) eject(p)
+    if (!danger && target.mass && p.mass>target.mass*2.8 && random()<.08) split(p)
+  }
+
+  function center(p) {
+    let x=0,y=0,mass=0
+    for (const c of p.cells) {mass+=c.mass; x+=c.mass*c.x; y+=c.mass*c.y}
+    p.mass=mass
+    if (mass) {p.x=x/mass; p.y=y/mass}
+  }
+
+  function move(p,dt) {
+    for (const k of ['shield','merge','boost','cooldown','haste','burstLabel','ejectWait']) p[k]=Math.max(0,p[k]-dt)
+    if (p.bot && (p.think-=dt)<=0) plan(p)
+    const speed = (p.bot ? 140 : 205)*Math.pow(100/p.mass,.19)*(p.haste ? 1.45 : 1)
+    const burst = p.boost>0
+    for (const c of p.cells) {
+      // Soft tether brings the halves together before the timed merge.
+      const pull = p.cells.length===1 ? 0 : p.merge<1 ? 5 : .7
+      const r = radius(c.mass)
+      c.x = clamp(c.x+dt*(c.vx+(p.x-c.x)*pull+speed*(burst ? p.aimX*2.45 : p.dx)),r)
+      c.y = clamp(c.y+dt*(c.vy+(p.y-c.y)*pull+speed*(burst ? p.aimY*2.45 : p.dy)),r)
+      c.vx *= Math.exp(-5*dt)
+      c.vy *= Math.exp(-5*dt)
+      if (c.mass>180) c.mass -= (c.mass-180)*.028*dt
+      const reach=r+(burst || p.haste ? 90 : 24)
+      for (let i=food.length-1;i>=0;i--) {
+        const f=food[i]
+        if (Math.abs(c.x-f.x)>reach || Math.abs(c.y-f.y)>reach) continue
+        if (f.owner===p && f.age<.8) continue
+        const d=distance(c,f)
+        if (d>reach) continue
+        if (d>r+4) {
+          const pull=Math.min(1,dt*(burst ? 650 : 330)/d)
+          f.x+=(c.x-f.x)*pull
+          f.y+=(c.y-f.y)*pull
+          continue
+        }
+        const value=f.owner?10:f.kind==='gold'?20:2
+        if (f.kind==='bolt') {p.haste=4;p.burstLabel=4}
+        c.mass+=value
+        const steal=f.owner && f.owner!==p
+        if (steal) p.cooldown=0
+        if (p===me) {
+          game.collected+=value
+          if (steal) game.stolen+=value
+          const label=f.kind==='bolt'?'+2 Token · 极速 4s':steal?'截获 +10 · 加速就绪':'+'+value+' Token'
+          // Coalesce simultaneous pickups so a dash leaves a readable total.
+          const last=feedback[feedback.length-1]
+          if (last && last.kind==='token' && f.kind==='token' && last.life>.53) {
+            last.total+=value
+            last.label='+'+last.total+' Token'
+            last.life=.75
+            last.x=c.x;last.y=c.y-r
+          } else {
+            emit(c,label,f.kind)
+            feedback[feedback.length-1].total=value
+          }
+        }
+        if (f.owner) food.splice(i,1)
+        else {f.x=position(); f.y=position()}
+      }
+    }
+    center(p)
+    if (p.cells.length===2) {
+      const [a,b]=p.cells
+      if (!p.merge) {
+        p.cells=[{x:p.x,y:p.y,mass:p.mass,vx:0,vy:0}]
+        if (p===me) emit(p,'合体！','merge')
+      } else {
+        const d=distance(a,b) || .01
+        const offset=(radius(a.mass)+radius(b.mass)-d)*Math.min(1,p.merge*4)
+        if (offset>0) {
+          const dx=(b.x-a.x)/d*offset, dy=(b.y-a.y)/d*offset
+          a.x=clamp(a.x-dx/2,radius(a.mass)); a.y=clamp(a.y-dy/2,radius(a.mass))
+          b.x=clamp(b.x+dx/2,radius(b.mass)); b.y=clamp(b.y+dy/2,radius(b.mass))
+        }
+      }
+    }
+  }
+
+  function collide() {
+    for (const p of pilots) {
+      if (p.shield) continue
+      for (const c of p.cells) {
+        for (const q of pilots) {
+          if (p===q || q.shield) continue
+          for (let i=q.cells.length-1;i>=0;i--) {
+            const other=q.cells[i]
+            if (c.mass<other.mass*1.2 || distance(c,other)>radius(c.mass)-radius(other.mass)*.22) continue
+            c.mass+=other.mass*.8
+            q.cells.splice(i,1)
+            q.merge=0
+            center(p)
+            center(q)
+            if (p===me) {
+              if (!q.cells.length) game.kills++
+              emit(c,'吞噬 '+q.name+' +'+Math.round(other.mass*.8)+' Token','eat')
+            }
+            if (!q.cells.length) {
+              if (q===me) {game.end=p.name+' 吞噬了你'; return}
+              spawn(q,false)
+            } else if (q===me) emit(q,'损失分身','loss')
+          }
+        }
+      }
+    }
+  }
+
+  function step(dt,dx=0,dy=0) {
+    if (game.end) return
+    game.time=Math.max(0,game.time-dt)
+    for (let i=feedback.length-1;i>=0;i--) {
+      if ((feedback[i].life-=dt)<=0) feedback.splice(i,1)
+    }
+    steer(me,dx,dy)
+    for (let i=food.length-1;i>=0;i--) {
+      const f=food[i]
+      if (!f.owner) break // ejected packets are appended after permanent tokens
+      f.age+=dt
+      if (f.age>=12) {food.splice(i,1);continue}
+      f.x=clamp(f.x+f.vx*dt,12)
+      f.y=clamp(f.y+f.vy*dt,12)
+      f.vx*=Math.exp(-3.3*dt)
+      f.vy*=Math.exp(-3.3*dt)
+    }
+    for (const p of pilots) move(p,dt)
+    collide()
+    rank()
+    if (game.time<1e-7 && !game.end) {
+      game.time=0
+      game.end=game.rank===1?'登顶成功！':'时间到！'
+    }
+  }
+  return game
+}
+if (typeof module !== 'undefined') module.exports = createArena

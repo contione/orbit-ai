@@ -115,13 +115,10 @@ function createPaint(ctx, platform, buttons) {
         stroke([3,3,10,10])
         break
       case 'split':
-        disk(-4,3,6.4,'#975bfa88',ink,1.5)
-        disk(4,-3,6.4,'#c896ff88',ink,1.5)
+        box(0,0,17,5.2,2.6,ink,0)
         break
       case 'eject':
-        disk(6,0,5.6,ink,null)
-        disk(-4,0,2.9,ink,null)
-        disk(-10,0,1.55,ink,null)
+        line([2,-10.5,-7.5,1,-0.5,1,-3,10.5,7.5,-1,0.5,-1],1.2,ink,ink)
         break
       case 'grid':
         stroke([-10,-7,-5,-8,0,-6,5,-8,10,-7,10,7,5,6,0,8,-5,6,-10,7,-10,-7])
@@ -240,9 +237,135 @@ function createPaint(ctx, platform, buttons) {
     path(null,'#ffffff9c',r*.018)
   }
   const logoScale={claude:1.52,microsoft:1.17,ai21:1.66,langgraph:1.64,siliconcloud:1.64}
+  // Crisp native Canvas 2D vector emblems for flagship models (sharp at any size, Web + WeChat).
+  const claudeRays=[
+    [-1.92,.88,.145],[-1.46,.84,.128],[-0.85,.92,.145],[-0.17,.88,.138],
+    [.24,.84,.125],[.82,.82,.122],[1.24,.78,.118],[1.72,.88,.138],
+    [2.16,.84,.128],[2.62,.86,.138],[-2.95,.90,.145],[-2.46,.88,.140]
+  ]
+  function drawOpenAI(x,y,r) {
+    ctx.save()
+    ctx.translate(x,y)
+    const s=r*.58
+    ctx.strokeStyle='#0d1720'
+    ctx.lineWidth=s*.235
+    ctx.lineCap='round'
+    ctx.lineJoin='round'
+    // Six interlocking petals forming the hexagonal blossom.
+    for (let i=0;i<6;i++) {
+      ctx.save()
+      ctx.rotate(i*Math.PI/3)
+      ctx.beginPath()
+      ctx.moveTo(0,-s*.46)
+      ctx.lineTo(s*.40,-s*.69)
+      ctx.arc(s*.40,-s*.23,s*.46,-Math.PI/2,Math.PI/6)
+      ctx.lineTo(0,s*.46)
+      ctx.stroke()
+      ctx.restore()
+    }
+    ctx.restore()
+  }
+  function drawClaude(x,y,r) {
+    ctx.save()
+    ctx.translate(x,y)
+    const s=r*.64
+    const grad=ctx.createLinearGradient(-s,-s,s,s)
+    grad.addColorStop(0,'#e58665')
+    grad.addColorStop(1,'#c96342')
+    ctx.fillStyle=grad
+    disk(0,0,s*.30,grad,null)
+    for (const [angle,len,width] of claudeRays) {
+      ctx.save()
+      ctx.rotate(angle)
+      const tip=s*len, hw=s*width*.52, base=s*width*.28
+      ctx.beginPath()
+      ctx.moveTo(0,-base)
+      ctx.lineTo(tip-hw,-hw)
+      ctx.quadraticCurveTo(tip+hw*.25,0,tip-hw,hw)
+      ctx.lineTo(0,base)
+      ctx.closePath()
+      ctx.fill()
+      ctx.restore()
+    }
+    ctx.restore()
+  }
+  function drawGemini(x,y,r) {
+    ctx.save()
+    ctx.translate(x,y)
+    const s=r*.68
+    const traceStar=(size,ox=0,oy=0)=>{
+      ctx.beginPath()
+      ctx.moveTo(ox,oy-size)
+      ctx.quadraticCurveTo(ox+size*.08,oy-size*.08,ox+size,oy)
+      ctx.quadraticCurveTo(ox+size*.08,oy+size*.08,ox,oy+size)
+      ctx.quadraticCurveTo(ox-size*.08,oy+size*.08,ox-size,oy)
+      ctx.quadraticCurveTo(ox-size*.08,oy-size*.08,ox,oy-size)
+      ctx.closePath()
+    }
+    const grad=ctx.createLinearGradient(-s,s*.6,s,-s*.6)
+    grad.addColorStop(0,'#fbbc05')
+    grad.addColorStop(.28,'#34a853')
+    grad.addColorStop(.62,'#4285f4')
+    grad.addColorStop(1,'#ea4335')
+    traceStar(s)
+    ctx.fillStyle=grad
+    ctx.fill()
+    // Subtle inner specular sheen for depth.
+    const sheen=ctx.createLinearGradient(0,-s,0,s)
+    sheen.addColorStop(0,'#ffffff55')
+    sheen.addColorStop(.5,'#ffffff00')
+    sheen.addColorStop(1,'#0b1d4a18')
+    traceStar(s*.88)
+    ctx.fillStyle=sheen
+    ctx.fill()
+    // Tiny companion glint.
+    traceStar(s*.22,s*.66,-s*.64)
+    ctx.fillStyle='#93c5fdcc'
+    ctx.fill()
+    ctx.restore()
+  }
+  function heroSphere(x,y,r,id,color) {
+    if (!ctx.createRadialGradient) return disk(x,y,r*.96,white,color,r*.08)
+    const bg=ctx.createRadialGradient(x-r*.22,y-r*.28,r*.05,x,y,r)
+    if (id==='openai') {
+      bg.addColorStop(0,'#ffffff')
+      bg.addColorStop(.60,'#f0fdf9')
+      bg.addColorStop(.86,'#b7f0e1')
+      bg.addColorStop(.96,'#18a889')
+      bg.addColorStop(1,'#5eead4')
+    } else if (id==='claude') {
+      bg.addColorStop(0,'#fffdfb')
+      bg.addColorStop(.62,'#fff3ea')
+      bg.addColorStop(.87,'#f5cbb7')
+      bg.addColorStop(.96,'#d97757')
+      bg.addColorStop(1,'#f3a688')
+    } else {
+      bg.addColorStop(0,'#ffffff')
+      bg.addColorStop(.58,'#f4f8ff')
+      bg.addColorStop(.86,'#c8dcff')
+      bg.addColorStop(.96,'#4285f4')
+      bg.addColorStop(1,'#93c5fd')
+    }
+    disk(x,y,r,bg,'#ffffffeb',Math.max(1.2,r*.026))
+    ctx.beginPath()
+    ctx.arc(x,y,r*.88,3.62,4.52)
+    path(null,'#ffffffe6',Math.max(1,r*.042))
+    ctx.beginPath()
+    ctx.arc(x,y,r*.92,.65,1.35)
+    path(null,'#ffffff88',Math.max(.8,r*.018))
+  }
   function ball(skin,x,y,r) {
     if (!skin) return
     const color=skin.color || mint
+    const hero=skin.id==='openai' || skin.id==='claude' || skin.id==='gemini'
+    if (hero) {
+      if (r<17) disk(x,y,r*.96,white,color,r*.1)
+      else heroSphere(x,y,r,skin.id,color)
+      if (skin.id==='openai') drawOpenAI(x,y,r)
+      else if (skin.id==='claude') drawClaude(x,y,r)
+      else drawGemini(x,y,r)
+      return
+    }
     if (r<17) disk(x,y,r*.96,white,color,r*.08)
     else {
       const shell=sprite('sphere:'+color,448,()=>sphere(0,0,220,color))
@@ -256,9 +379,13 @@ function createPaint(ctx, platform, buttons) {
       text(skin.name.slice(0,1),x,y,r*.72,ink,r)
     }
   }
-  const colors=['#23dafa','#ff419f','#b166ff','#ff7844','#ffd03e','#48e790']
+  const colors=['#38bdf8','#f43f8e','#a855f7','#fb7145','#facc15','#34d399']
   function token(x,y,r,kind='token',i=0) {
-    const basic=kind==='token'||kind==='gem'
+    if (kind==='gem') {
+      paintToken(x,y,r,kind,i)
+      return
+    }
+    const basic=kind==='token'
     const variant=basic?i%6:0
     if(platform.surface && (kind!=='bolt'||load('bolt'))) {
       const bitmap=sprite(kind+variant,basic?96:256,()=>paintToken(0,0,basic?24:64,kind,variant))
@@ -278,10 +405,8 @@ function createPaint(ctx, platform, buttons) {
         const a=angle+k*2*Math.PI/n
         vertices.push(x+r*Math.sin(a),y-r*Math.cos(a))
       }
-      disk(x,y,r*1.5,color+'16',null)
-      line(vertices,r*.13,'#ffffffaa',color)
-      line([x,y,vertices[0],vertices[1],vertices[2],vertices[3]],0,null,'#ffffff6e')
-      line([x,y,vertices[2],vertices[3],vertices[4],vertices[5]],0,null,'#2415473d')
+      line(vertices,0,null,color)
+      line([x,y,vertices[0],vertices[1],vertices[2],vertices[3]],0,null,'#ffffff38')
       return
     }
     if (kind==='token') {
@@ -328,29 +453,20 @@ function createPaint(ctx, platform, buttons) {
       if (progress>0) line([x-w*.36,base,x+w*(progress-.5)*.72,base],2,mint)
     }
   }
+  // Draw skill controls directly in vector so icons and borders stay razor-sharp at any DPR.
   function skillFace(id,x,y,r,color,active,locked) {
-    const tint=locked?'#82959c':color
-    const bitmap=sprite(id+(locked?'off':active?'on':'idle'),384,()=>paintSkill(id,0,0,124,tint,active,locked))
-    if (bitmap) ctx.drawImage(bitmap,x-r*192/124,y-r*192/124,r*384/124,r*384/124)
-    else paintSkill(id,x,y,r,tint,active,locked)
-  }
-  function paintSkill(id,x,y,r,tint,active,locked) {
+    const tint=locked?'#7e8c9e':color
     ctx.save()
-    ctx.shadowBlur=active?18:10
-    ctx.shadowColor=locked?'#82959c55':tint+(active?'bb':'75')
-    disk(x,y,r*.99,'#080f20',locked?'#82959c':tint,r*(active?.085:.065))
-    ctx.shadowBlur=0
-    const surface=ctx.createLinearGradient(x,y-r*.86,x,y+r*.86)
-    surface.addColorStop(0,locked?'#253044':'#283450')
-    surface.addColorStop(.5,locked?'#151f33':tint+(active?'38':'24'))
-    surface.addColorStop(1,locked?'#101a2b':tint+(active?'42':'30'))
-    disk(x,y,r*.86,surface,'#ffffff20',r*.025)
+    const fill=ctx.createLinearGradient(x,y-r,x,y+r)
+    fill.addColorStop(0,locked?'#1c2330c4':active?'#263650e0':'#1b2434cc')
+    fill.addColorStop(1,locked?'#121721cc':active?'#152236e8':'#101724d9')
+    disk(x,y,r*.98,fill,locked?'#ffffff28':active?white:tint+'cc',Math.max(1.4,r*(active?.06:.042)))
     ctx.beginPath()
-    ctx.arc(x,y,r*.72,Math.PI*1.13,Math.PI*1.87)
-    ctx.strokeStyle=locked?'#ffffff18':'#ffffff55'
-    ctx.lineWidth=r*.045
+    ctx.arc(x,y,r*.80,Math.PI*1.12,Math.PI*1.88)
+    ctx.strokeStyle=locked?'#ffffff14':'#ffffff45'
+    ctx.lineWidth=Math.max(1,r*.034)
     ctx.stroke()
-    icon(id,x,y,r*(active?1.21:1.08),locked?muted:active?white:tint)
+    icon(id,x,y,r*(active?1.16:1.06),locked?'#9aa8b8':active?white:'#f2f7ff')
     ctx.restore()
   }
   return {ctx,ink,white,mint,violet,coral,muted,border,panel,frame,sky,glass,layer,path,line,disk,box,button,hit,text,icon,image,ball,token,modelTag,skillFace,thorn,get version(){return version}}

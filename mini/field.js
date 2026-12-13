@@ -14,24 +14,25 @@ function largestCell(a) {
 
 function drawAim(p,angle,x,y,r,scale,ready,primary=true) {
   const {ctx,mint}=p
-  const color=ready?mint:'#adbed2'
-  const ring=r+8, span=Math.min(.57,17*scale/ring)
+  const color=ready?mint:'#9fb0c4'
+  const ring=r+6.5, span=Math.min(.48,14*scale/ring)
   ctx.save()
-  if (!primary) ctx.globalAlpha=.62
+  if (!primary) ctx.globalAlpha=.56
   ctx.translate(x,y)
   ctx.rotate(angle)
   ctx.beginPath()
   ctx.arc(0,0,ring,-span,span)
-  p.path(null,'#08142688',5*scale)
-  p.path(null,color,2.6*scale)
-  ctx.translate(ring+6*scale,0)
+  p.path(null,'#070c1680',3.6*scale)
+  p.path(null,color,1.9*scale)
+  ctx.translate(ring+4.5*scale,0)
   ctx.scale(scale,scale)
   ctx.beginPath()
-  ctx.moveTo(0,-6)
-  ctx.quadraticCurveTo(3,-5,7,0)
-  ctx.quadraticCurveTo(3,5,0,6)
-  p.path(null,'#08142690',5)
-  p.path(null,ready?'#e0fffc':color,2.8)
+  ctx.moveTo(0,-5.4)
+  ctx.quadraticCurveTo(3.2,-3.8,7.4,0)
+  ctx.quadraticCurveTo(3.2,3.8,0,5.4)
+  ctx.quadraticCurveTo(1.6,0,0,-5.4)
+  ctx.closePath()
+  p.path(ready?'#e2fffc':color,'#070c1690',1.6)
   ctx.restore()
 }
 
@@ -223,19 +224,19 @@ function drawField(p,s,platform) {
     ctx.globalAlpha=1
   }
 
-  const hud=(x,y,w,h,r=15)=>box(x,y,w,h,r,'#091627e8',1,'#a7d4fb42')
+  const hud=(x,y,w,h,r=14)=>box(x,y,w,h,r,'#0c121dd4',1,'#ffffff24')
   const y=top+(compact?35:44)
   const sec=Math.ceil(g.time)
-  const clockW=compact?Math.min(144,w*.273):198
-  hud(w/2,y,clockW,compact?46:56,17)
-  text(clock(Math.floor(sec/60))+':'+clock(sec%60),w/2,y-4,compact?20:28,sec<=10?coral:white)
-  const start=w/2-clockW*.35, end=w/2+clockW*.35
-  const barY=y+(compact?13:17)
-  line([start,barY,end,barY],3,'#354963')
-  line([start,barY,start+(end-start)*g.time/g.duration,barY],3,sec<=10?coral:mint)
+  const clockW=compact?Math.min(132,w*.255):178
+  hud(w/2,y,clockW,compact?42:50,15)
+  text(clock(Math.floor(sec/60))+':'+clock(sec%60),w/2,y-4,compact?19:26,sec<=10?coral:white,clockW-16,'center',700)
+  const start=w/2-clockW*.34, end=w/2+clockW*.34
+  const barY=y+(compact?12:15)
+  line([start,barY,end,barY],2.6,'#ffffff22')
+  line([start,barY,start+(end-start)*g.time/g.duration,barY],2.6,sec<=10?coral:mint)
   const pad=w<360?25:33
-  hud(w-pad-23,y,90,44,18)
-  line([w-pad-23,y-9,w-pad-23,y+9],1,'#a7d4fb46')
+  hud(w-pad-23,y,90,42,16)
+  line([w-pad-23,y-9,w-pad-23,y+9],1,'#ffffff26')
   function control(id,label,x,symbol) {
     p.hit(id,label,x,y,44,44)
     p.icon(symbol,x,y,21,p.frame.hover===id?mint:white)
@@ -261,20 +262,41 @@ function drawField(p,s,platform) {
     text(Math.round(me.mass),82,rail+175,21,white,59)
     text(clock(g.rank)+' / '+order.length,140,rail+175,13,muted,53)
     const x=w-143
-    hud(x,rail+111,248,222,18)
-    p.icon('trophy',x-94,rail+20,19,muted)
-    text('实时排名',x-73,rail+20,15,white,120,'left')
-    text('TOKEN',x+102,rail+20,12,muted,66,'right')
-    line([x-109,rail+39,x+109,rail+39])
+    const showSelf=g.rank>5
+    const boardH=showSelf?254:222
+    hud(x,rail+boardH/2,248,boardH,16)
+    p.icon('trophy',x-94,rail+20,18,'#facc15')
+    text('实时排名',x-73,rail+20,15,white,120,'left',700)
+    text('TOKEN',x+102,rail+20,11,muted,66,'right',600)
+    line([x-109,rail+38,x+109,rail+38],1,'#ffffff1c')
     for(let i=0;i<Math.min(5,order.length);i++) {
       const a=order[i]
-      const py=rail+59+i*35
-      if (a===me) box(x,py,230,32,10,'#52fff221',0)
-      text(clock(i+1),x-95,py,14,i===0?'#ffd880':muted)
-      ball(a.skin,x-63,py,12)
-      text(a===me?'我':a.name,x-38,py,14,white,82,'left')
-      token(x+56,py,6)
-      text(Math.round(a.mass),x+102,py,14,white,37,'right')
+      const py=rail+58+i*35
+      if (a===me) box(x,py,230,30,9,'#43f7fa20',0)
+      if (i===0) {
+        disk(x-95,py,10,'#facc1528','#facc15',1.2)
+        text('1',x-95,py,12,'#fde047',18,'center',800)
+      } else if (i===1) {
+        disk(x-95,py,10,'#cbd5e128','#cbd5e1',1.2)
+        text('2',x-95,py,12,'#e2e8f0',18,'center',800)
+      } else if (i===2) {
+        disk(x-95,py,10,'#d9770628','#f59e0b',1.2)
+        text('3',x-95,py,12,'#fbbf24',18,'center',800)
+      } else {
+        text(String(i+1),x-95,py,13,muted)
+      }
+      ball(a.skin,x-64,py,11.5)
+      text(a===me?'我':a.name,x-41,py,14,a===me?mint:white,88,'left',a===me?700:600)
+      text(Math.round(a.mass),x+102,py,14,a===me?mint:white,50,'right',700)
+    }
+    if (showSelf) {
+      const py=rail+234
+      line([x-109,py-18,x+109,py-18],1,'#ffffff18')
+      box(x,py,230,28,9,'#43f7fa1c',0)
+      text(String(g.rank),x-95,py,13,mint,24,'center',700)
+      ball(me.skin,x-64,py,11)
+      text('我',x-41,py,14,mint,88,'left',700)
+      text(Math.round(me.mass),x+102,py,14,mint,50,'right',700)
     }
   }
   if (compact && h-top>570) worldMap.radar(p,g,49,top+115,35)
@@ -313,14 +335,8 @@ function drawSkills(p,s,platform,ejectPlan) {
   }
   if (platform.touch) {
     const {x,y,dx,dy}=s.stick || {x:70,y:h-82,dx:0,dy:0}
-    disk(x,y,48,'#091627ad','#c4e5ff60',1.5)
-    for (const sign of [-1,1]) {
-      line([x+36*sign,y,x+41*sign,y],2,'#bad9ff92')
-      line([x,y+36*sign,x,y+41*sign],2,'#bad9ff92')
-    }
-    const tint=s.stick?p.mint:'#c2deff'
-    disk(x+dx*30,y+dy*30,19,'#203950ed',tint,1.6)
-    disk(x+dx*30,y+dy*30,12,tint+'30',null)
+    disk(x,y,48,'#0a0f188c','#ffffff26',1.4)
+    disk(x+dx*30,y+dy*30,20,s.stick?'#ffffff':'#ffffffdc','#0a0f1838',1.2)
   }
 }
 if (typeof module !== 'undefined') module.exports = drawField

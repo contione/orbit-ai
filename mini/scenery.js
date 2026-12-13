@@ -51,9 +51,9 @@ function scenery(p,s,zoom,cx,cy,reduced) {
   const size=s.game.size,{w,h}=s
   if(s.map==='grid') {
     const light=ctx.createLinearGradient(0,0,w,h)
-    light.addColorStop(0,'#212729')
-    light.addColorStop(.53,'#292e31')
-    light.addColorStop(1,'#191f25')
+    light.addColorStop(0,'#23262b')
+    light.addColorStop(.53,'#282b30')
+    light.addColorStop(1,'#1e2126')
     ctx.fillStyle=light
     ctx.fillRect(0,0,w,h)
   } else space(p,s,zoom,cx,cy,reduced)

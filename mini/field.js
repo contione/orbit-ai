@@ -141,7 +141,7 @@ function drawField(p,s,platform) {
         if (c===ejectPlan.receiver) disk(c.x,c.y,r+8/zoom,null,'#72ffcf',2.5/zoom)
         if (c!==main) continue
         const direction=a===me?aimY(c):0
-        if (j===0) image('crown',c.x,c.y-r-9-(direction<-.52?26/zoom:0),27,20)
+        if (j===0) p.crown(c.x,c.y-r-9-(direction<-.52?26/zoom:0),27,20)
         const label=a.name+(a===me?' (我)':'')
         const fs=compact?13:16
         const ly=c.y+r+(fs+3+(direction>.52?24:0))/zoom
@@ -250,10 +250,49 @@ function drawField(p,s,platform) {
     token(sx-stat*.25,y-8,7)
     text(Math.round(me.mass),sx+10,y-9,17,white,stat*.56)
     text('第 '+g.rank+' / '+order.length+' 名',sx,y+11,12,muted,stat-9)
+    // Compact leaderboard in the top-right corner, matching mobile arena layouts.
+    const rows=h-top<430?4:5
+    const showSelf=g.rank>rows
+    const rowH=21, headH=20
+    const boardW=Math.min(170,Math.max(134,w*.36))
+    const boardH=headH+(rows+(showSelf?1:0))*rowH+8
+    const bx=w-boardW/2-10, by=y+28
+    if (by+boardH<h-116) {
+      box(bx,by+boardH/2,boardW,boardH,12,'#0c121dc0',1,'#ffffff1e')
+      text('排行榜',bx-boardW/2+10,by+11,11,muted,64,'left',700)
+      text('TOKEN',bx+boardW/2-10,by+11,10,muted,48,'right',600)
+      line([bx-boardW/2+8,by+headH,bx+boardW/2-8,by+headH],1,'#ffffff16')
+      const drawCompactRow=(a,rankNum,py)=>{
+        if (a===me) box(bx,py,boardW-10,rowH-2,6,'#43f7fa20',0)
+        const rx=bx-boardW/2+17
+        if (rankNum===1) {
+          disk(rx,py,7.5,'#facc1528','#facc15',1)
+          text('1',rx,py,10,'#fde047',14,'center',800)
+        } else if (rankNum===2) {
+          disk(rx,py,7.5,'#cbd5e128','#cbd5e1',1)
+          text('2',rx,py,10,'#e2e8f0',14,'center',800)
+        } else if (rankNum===3) {
+          disk(rx,py,7.5,'#d9770628','#f59e0b',1)
+          text('3',rx,py,10,'#fbbf24',14,'center',800)
+        } else {
+          text(String(rankNum),rx,py,10.5,a===me?mint:muted,20,'center',700)
+        }
+        text(a===me?'我':a.name,bx-boardW/2+30,py,11.5,a===me?mint:white,boardW-74,'left',a===me?700:600)
+        text(Math.round(a.mass),bx+boardW/2-9,py,11.5,a===me?mint:white,38,'right',700)
+      }
+      for (let i=0;i<Math.min(rows,order.length);i++) {
+        drawCompactRow(order[i],i+1,by+headH+12+i*rowH)
+      }
+      if (showSelf) {
+        const py=by+headH+12+rows*rowH
+        line([bx-boardW/2+8,py-11,bx+boardW/2-8,py-11],1,'#ffffff16')
+        drawCompactRow(me,g.rank,py)
+      }
+    }
   } else {
     const brandW=w>1160?351:192
     hud(15+brandW/2,y,brandW,48)
-    image('orbit',106,y,177,37)
+    p.brand(106,y,177,37)
     if(w>1160) text('T O K E N   A R E N A',220,y,13,muted,153,'left')
     const rail=top+84
     worldMap.radar(p,g,92,rail+70,68)

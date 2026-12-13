@@ -75,17 +75,22 @@ function drawPanel(p,s,buttons) {
       button('back','知道了',0,477,300,49,mint)
     } else if(screen==='scores') {
       if (!s.scores.length) {
-        image('crown',0,170,114,87)
+        p.crown(0,170,114,84)
         text('完成第一局，留下你的战绩',0,268,19)
       } else {
         text('按单局最高 Token 排名',0,88,15,'#b6c9e8')
         s.scores.forEach((r,i)=>{
           const y=138+i*50
-          text(i+1,-162,y,19)
-          ball(skins.find(a=>a.id===r.id)||skin,-122,y,17)
-          text(r.name,-94,y,16,white,104,'left')
-          text('第 '+r.rank+' 名',63,y,14)
-          text(r.peak,165,y,20,white,60,'right')
+          box(0,y,352,42,12,i===0?'#facc1514':'#ffffff0a',1,i===0?'#facc1544':'#ffffff16')
+          if (i<3) {
+            const cols=[['#facc1528','#facc15','#fde047'],['#cbd5e128','#cbd5e1','#e2e8f0'],['#d9770628','#f59e0b','#fbbf24']][i]
+            p.disk(-152,y,11,cols[0],cols[1],1.2)
+            text(String(i+1),-152,y,13,cols[2],20,'center',800)
+          } else text(String(i+1),-152,y,15,'#9fb2cf')
+          ball(skins.find(a=>a.id===r.id)||skin,-116,y,16)
+          text(r.name,-90,y,16,white,104,'left',600)
+          text('第 '+r.rank+' 名',63,y,13.5,r.rank===1?'#fde047':'#9fb2cf')
+          text(r.peak,162,y,19,white,62,'right',700)
         })
       }
       button('back','返回大厅',0,416,300,49,mint)
@@ -99,14 +104,16 @@ function drawPanel(p,s,buttons) {
       button('home','放弃本局，返回大厅',0,s.fullLabel?365:303,305,49)
     } else {
       ball(skin,0,124,43)
-      if (game.rank===1) image('crown',0,78,46,35)
-      text(game.end,0,199,23,white,360)
-      box(0,255,354,67,15,'#182b4a',0)
-      ;[['排名',game.rank+'/'+game.order.length],['峰值 Token',game.peak],['吞噬对手',game.kills]].forEach(([a,b],i)=>{
-        text(a,(i-1)*117,240,15,'#c4d3ea')
-        text(b,(i-1)*117,267,25)
+      if (game.rank===1) p.crown(0,76,46,34)
+      text(game.end,0,199,23,white,360,undefined,700)
+      ;[['排名',game.rank+'/'+game.order.length,game.rank===1?'#fde047':white],
+        ['峰值 Token',game.peak,mint],['吞噬对手',game.kills,white]].forEach(([a,b,col],i)=>{
+        const cx=(i-1)*118
+        box(cx,255,110,66,13,'#ffffff0c',1,'#ffffff1c')
+        text(a,cx,239,13,'#b6c9e8')
+        text(b,cx,266,23,col,98,'center',700)
       })
-      text('吸入 '+game.collected+'   ·   吐出 '+game.spent+'   ·   截获 '+game.stolen,0,303,15,'#c4d3ea',358)
+      text('吸入 '+game.collected+'   ·   吐出 '+game.spent+'   ·   截获 '+game.stolen,0,305,14,'#b6c9e8',358)
       button('start','再来一局',0,354,310,54,mint,'',23)
       button('home','返回大厅',0,418,310,45)
     }

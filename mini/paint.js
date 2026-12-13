@@ -172,14 +172,48 @@ function createPaint(ctx, platform, buttons) {
   }
   function glass(x,y,w,h,tint=border,active=false,r=14) {
     const grad=ctx.createLinearGradient(x,y-h/2,x,y+h/2)
-    grad.addColorStop(0,active?tint+'7a':'#1b2b4ded')
-    grad.addColorStop(.29,active?tint+'2a':'#101a36f2')
-    grad.addColorStop(.76,active?tint+'17':'#0a132cf2')
-    grad.addColorStop(1,active?tint+'66':'#152447ee')
+    grad.addColorStop(0,active?tint+'66':'#18253ef0')
+    grad.addColorStop(.32,active?tint+'26':'#0e172bf5')
+    grad.addColorStop(.78,active?tint+'16':'#091020f5')
+    grad.addColorStop(1,active?tint+'4c':'#121e35f0')
     ctx.save()
-    if (active) {ctx.shadowBlur=15;ctx.shadowColor=tint+'5a'}
+    if (active) {ctx.shadowBlur=14;ctx.shadowColor=tint+'55'}
     box(x,y,w,h,r,ink,0)
-    box(x,y,w,h,r,grad,active?1.6:1,tint)
+    box(x,y,w,h,r,grad,active?1.5:1,active?tint:tint===border?'#ffffff28':tint)
+    ctx.restore()
+    if (w>r*2+12) {
+      const topY=y-h/2+1
+      line([x-w/2+r+4,topY,x+w/2-r-4,topY],1,active?tint+'77':'#ffffff1c')
+    }
+  }
+  // Crisp vector brand lockup and crown (sharp at any DPR on Web and WeChat).
+  function brand(x,y,w,h) {
+    ctx.save()
+    ctx.translate(x,y)
+    const rx=h*.42, ox=-w/2+rx+4
+    ctx.save()
+    ctx.translate(ox,0)
+    ctx.rotate(-.58)
+    ctx.scale(1,.54)
+    disk(0,0,rx,null,mint,Math.max(1.8,h*.095))
+    disk(-rx*.68,-rx*.72,rx*.22,mint,null)
+    disk(rx*.68,rx*.72,rx*.22,'#b8ffff',null)
+    ctx.restore()
+    text('ORBIT AI',ox+rx+h*.34,0,h*.56,white,w-rx*2-h*.5,'left',700)
+    ctx.restore()
+  }
+  function crown(x,y,w,h) {
+    ctx.save()
+    ctx.translate(x,y)
+    const hw=w/2, hh=h/2
+    const grad=ctx.createLinearGradient(0,-hh,0,hh)
+    grad.addColorStop(0,'#fff08a')
+    grad.addColorStop(.55,'#facc15')
+    grad.addColorStop(1,'#d97706')
+    line([-hw*.78,hh*.72,-hw*.92,-hh*.28,-hw*.38,hh*.16,0,-hh*.68,hw*.38,hh*.16,hw*.92,-hh*.28,hw*.78,hh*.72],Math.max(1.2,w*.045),'#78350f',grad)
+    disk(-hw*.92,-hh*.36,w*.09,'#fef08a','#78350f',Math.max(1,w*.035))
+    disk(0,-hh*.76,w*.10,'#fef08a','#78350f',Math.max(1,w*.035))
+    disk(hw*.92,-hh*.36,w*.09,'#fef08a','#78350f',Math.max(1,w*.035))
     ctx.restore()
   }
   function button(id,label,x,y,w,h,fill=panel,symbol='',font=18) {
@@ -469,6 +503,6 @@ function createPaint(ctx, platform, buttons) {
     icon(id,x,y,r*(active?1.16:1.06),locked?'#9aa8b8':active?white:'#f2f7ff')
     ctx.restore()
   }
-  return {ctx,ink,white,mint,violet,coral,muted,border,panel,frame,sky,glass,layer,path,line,disk,box,button,hit,text,icon,image,ball,token,modelTag,skillFace,thorn,get version(){return version}}
+  return {ctx,ink,white,mint,violet,coral,muted,border,panel,frame,sky,glass,brand,crown,layer,path,line,disk,box,button,hit,text,icon,image,ball,token,modelTag,skillFace,thorn,get version(){return version}}
 }
 if (typeof module !== 'undefined') module.exports = createPaint

@@ -12,7 +12,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     screen:'lobby',page:0,group:0,t:0,tip:'',stick:null,game:null
   }
   let lag=0,tipEnd=0,audio,lastEvent,lastTotal=0
-  let density=1,ceiling=1,slowFrames=0,normalFrames=0,skipSamples=0
+  let density=1,ceiling=1,uiCeiling=1,slowFrames=0,normalFrames=0,skipSamples=0
   let paintedVersion=-1,paintedHover='',paintedSound
   const keys=new Set()
   const pressed=(a,b)=>Number(keys.has(a)||keys.has(b))
@@ -62,13 +62,17 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     if(platform.canvas.height!==height) platform.canvas.height=height
     ctx.setTransform(width/s.w,0,0,height/s.h,0,0)
     ctx.lineCap=ctx.lineJoin='round'
+    ctx.imageSmoothingEnabled=true
+    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality='high'
     slowFrames=normalFrames=0
     skipSamples=30
   }
   function resize(w,h,dpr,top=0) {
     Object.assign(s,{w,h,top})
-    ceiling=Math.min(dpr||1,2,Math.max(1,Math.sqrt(2600000/(w*h))))
-    setDensity(s.screen==='play' && s.hasSize?Math.min(ceiling,density):ceiling)
+    uiCeiling=Math.min(dpr||1,2)
+    ceiling=Math.min(uiCeiling,Math.max(1,Math.sqrt(8500000/(w*h))))
+    const target=s.screen==='play'?(s.hasSize?Math.min(ceiling,density):ceiling):uiCeiling
+    setDensity(target)
     s.hasSize=true
     render()
   }
@@ -115,7 +119,9 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     s.tip=''
     p.frame.hover=''
     lag=0
-    if(screen==='lobby' && density!==ceiling) setDensity(ceiling)
+    if(screen==='play') {
+      if(density>ceiling) setDensity(ceiling)
+    } else if(density!==uiCeiling) setDensity(uiCeiling)
   }
   function start() {
     // Start media in the gesture before the browser consumes it for fullscreen.

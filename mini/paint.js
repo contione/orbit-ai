@@ -32,6 +32,8 @@ function createPaint(ctx, platform, buttons) {
     try {
       ctx=layer
       ctx.lineCap=ctx.lineJoin='round'
+      ctx.imageSmoothingEnabled=true
+      if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality='high'
       ctx.translate(pixels/2,pixels/2)
       draw()
     } finally {ctx=target}
@@ -41,10 +43,10 @@ function createPaint(ctx, platform, buttons) {
   function thorn(r,danger) {
     const img=load('spike')
     if (!img) return disk(0,0,r*.82,'#83da28','#c3ff61',3)
-    const bitmap=sprite(danger?'hot':'green',320,()=>{
-      ctx.shadowBlur=18
+    const bitmap=sprite(danger?'hot':'green',448,()=>{
+      ctx.shadowBlur=25
       ctx.shadowColor=danger?'#f97238':'#90ec3699'
-      ctx.drawImage(img,-122,-122,244,244)
+      ctx.drawImage(img,-171,-171,342,342)
     })
     const d=bitmap?r*2.85:r*2.17
     ctx.drawImage(bitmap||img,-d/2,-d/2,d,d)
@@ -243,9 +245,9 @@ function createPaint(ctx, platform, buttons) {
     const color=skin.color || mint
     if (r<17) disk(x,y,r*.96,white,color,r*.08)
     else {
-      const shell=sprite('sphere:'+color,224,()=>sphere(0,0,110,color))
+      const shell=sprite('sphere:'+color,448,()=>sphere(0,0,220,color))
       if (shell) {
-        const d=r*224/110
+        const d=r*448/220
         ctx.drawImage(shell,x-d/2,y-d/2,d,d)
       } else sphere(x,y,r,color)
     }
@@ -259,7 +261,7 @@ function createPaint(ctx, platform, buttons) {
     const basic=kind==='token'||kind==='gem'
     const variant=basic?i%6:0
     if(platform.surface && (kind!=='bolt'||load('bolt'))) {
-      const bitmap=sprite(kind+variant,basic?48:128,()=>paintToken(0,0,basic?12:32,kind,variant))
+      const bitmap=sprite(kind+variant,basic?96:256,()=>paintToken(0,0,basic?24:64,kind,variant))
       if (bitmap) {
         ctx.drawImage(bitmap,x-2*r,y-2*r,4*r,4*r)
         return
@@ -328,8 +330,8 @@ function createPaint(ctx, platform, buttons) {
   }
   function skillFace(id,x,y,r,color,active,locked) {
     const tint=locked?'#82959c':color
-    const bitmap=sprite(id+(locked?'off':active?'on':'idle'),224,()=>paintSkill(id,0,0,72,tint,active,locked))
-    if (bitmap) ctx.drawImage(bitmap,x-r*112/72,y-r*112/72,r*224/72,r*224/72)
+    const bitmap=sprite(id+(locked?'off':active?'on':'idle'),384,()=>paintSkill(id,0,0,124,tint,active,locked))
+    if (bitmap) ctx.drawImage(bitmap,x-r*192/124,y-r*192/124,r*384/124,r*384/124)
     else paintSkill(id,x,y,r,tint,active,locked)
   }
   function paintSkill(id,x,y,r,tint,active,locked) {

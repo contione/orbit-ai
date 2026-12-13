@@ -112,7 +112,7 @@ function createArena(skins, name, random = Math.random) {
     }
     const mass = !p.bot ? 100 : Math.round(34 + random() * (first ? 96 : 64))
     Object.assign(p, {
-      x, y, mass, cells:[{x,y,mass,vx:0,vy:0}], shield: p.bot ? (first ? 3 : 2) : 7,
+      x, y, mass, cells:[{x,y,mass,vx:0,vy:0,merge:0}], shield: p.bot ? (first ? 3 : 2) : 7,
       dx:0, dy:0, aimX:1, aimY:0, merge:0, spikeGuard:0,
       think: random() * .25, haste:0, ejectWait:0
     })
@@ -235,6 +235,7 @@ function createArena(skins, name, random = Math.random) {
     if (game.end || p.cells.length>=maxCells) return false
     // Only the cells present at the start of this press may split.
     const count=p.cells.length
+    const splitCells=[]
     for (let i=0;i<count && p.cells.length<maxCells;i++) {
       const c=p.cells[i]
       if (c.mass<splitThreshold) continue
@@ -242,11 +243,18 @@ function createArena(skins, name, random = Math.random) {
       const r=radius(c.mass)
       c.vx=-p.aimX*125
       c.vy=-p.aimY*125
-      p.cells.push({x:clamp(c.x+p.aimX*r,r),y:clamp(c.y+p.aimY*r,r),
-        mass:c.mass,vx:p.aimX*1260,vy:p.aimY*1260})
+      const child={x:clamp(c.x+p.aimX*r,r),y:clamp(c.y+p.aimY*r,r),
+        mass:c.mass,vx:p.aimX*1260,vy:p.aimY*1260,merge:0}
+      p.cells.push(child)
+      splitCells.push(c,child)
     }
     if (p.cells.length===count) return false
-    p.merge=6
+    // More split cells require a longer cooldown before recombining.
+    const cooldown=6+Math.max(0,p.cells.length-2)*.35
+    for (const c of splitCells) c.merge=Math.max(c.merge||0,cooldown)
+    let top=0
+    for (const c of p.cells) if (c.merge>top) top=c.merge
+    p.merge=top
     center(p)
     return true
   }
@@ -329,13 +337,16 @@ function createArena(skins, name, random = Math.random) {
         const mass=c.mass/4,r=radius(mass)
         const direction=Math.atan2(p.aimY,p.aimX)+Math.PI/4
         const parts=[]
+        const cooldown=8+Math.max(0,p.cells.length+3-4)*.35
         for(let i=0;i<4;i++){
           const angle=direction+i*Math.PI/2
           const dx=Math.cos(angle),dy=Math.sin(angle)
-          parts.push({x:clamp(c.x+r*dx,r),y:clamp(c.y+r*dy,r),vx:dx*725,vy:dy*725,mass})
+          parts.push({x:clamp(c.x+r*dx,r),y:clamp(c.y+r*dy,r),vx:dx*725,vy:dy*725,mass,merge:cooldown})
         }
         p.cells.splice(p.cells.indexOf(c),1,...parts)
-        p.merge=8
+        let top=0
+        for (const cell of p.cells) if (cell.merge>top) top=cell.merge
+        p.merge=top
         p.spikeGuard=1
         spike.cooldown=12
         spike.r=spikeRadius
@@ -348,23 +359,32 @@ function createArena(skins, name, random = Math.random) {
     }
   }
 
+  function syncMerge(p,dt) {
+    if (p.cells.length<2) {
+      p.merge=0
+      if (p.cells[0]) p.cells[0].merge=0
+      return
+    }
+    let top=0
+    for (const c of p.cells) {
+      if (c.merge===undefined || c.merge>p.merge) c.merge=p.merge
+      c.merge=Math.max(0,c.merge-dt)
+      if (c.merge<1e-7) c.merge=0
+      if (c.merge>top) top=c.merge
+    }
+    p.merge=top
+  }
+
   function resolveCells(p) {
     const cells=p.cells
-    if (p.merge<1e-7) p.merge=0
-    // Swallow before pushing peers apart, regardless of their array order.
-    scan: for (let i=0;i<cells.length;i++) {
+    // Only merge pairs whose individual merge cooldowns have both expired.
+    for (let i=0;i<cells.length;i++) {
       for (let j=i+1;j<cells.length;j++) {
         const a=cells[i],b=cells[j]
+        if (a.merge>0 || b.merge>0) continue
         const big=a.mass>=b.mass?a:b, small=big===a?b:a
-        if (p.merge && big.mass<small.mass*1.2) continue
         const r=radius(big.mass),sr=radius(small.mass)
-        if (!within(big,small,p.merge?r-sr*.22:r+sr)) continue
-        if (p.merge) {
-          // A launched cell may still be inside a sibling while moving away.
-          const x=small.x-big.x,y=small.y-big.y
-          const outward=x*(small.vx-big.vx)+y*(small.vy-big.vy)
-          if (outward>cellPull(p)*(x*x+y*y)) continue
-        }
+        if (!within(big,small,r+sr*.35)) continue
         const share=small.mass/(big.mass+small.mass)
         big.mass+=small.mass
         const pad=radius(big.mass)
@@ -372,27 +392,30 @@ function createArena(skins, name, random = Math.random) {
         big.y=clamp(big.y+(small.y-big.y)*share,pad)
         big.vx+=(small.vx-big.vx)*share
         big.vy+=(small.vy-big.vy)*share
+        big.merge=0
         cells[i]=big
         cells.splice(j,1)
-        if (p===me && (p.merge || cells.length===1)) emit(big,'合体！','merge')
-        // The survivor may now reach a cell checked earlier in this step.
-        i=-1
-        continue scan
+        if (p===me && cells.length===1) emit(big,'合体！','merge')
+        break
       }
     }
-    if (p.merge) for (let i=0;i<cells.length;i++) {
+    for (let i=0;i<cells.length;i++) {
       for (let j=i+1;j<cells.length;j++) {
         const a=cells[i],b=cells[j]
-        if (Math.max(a.mass,b.mass)>=Math.min(a.mass,b.mass)*1.2) continue
+        const wait=Math.max(a.merge||0,b.merge||0)
+        if (wait<=0) continue
         const r=radius(a.mass),sr=radius(b.mass),d=distance(a,b)
-        const offset=(r+sr)*Math.min(1,p.merge*2)-d
+        const offset=(r+sr)*Math.min(1,wait*2)-d
         if (offset<=0) continue
         const dx=(d?(b.x-a.x)/d:1)*offset/2,dy=(d?(b.y-a.y)/d:0)*offset/2
         a.x=clamp(a.x-dx,r); a.y=clamp(a.y-dy,r)
         b.x=clamp(b.x+dx,sr); b.y=clamp(b.y+dy,sr)
       }
     }
-    if (cells.length===1) p.merge=0
+    let top=0
+    if (cells.length>1) for (const c of cells) if (c.merge>top) top=c.merge
+    else if (cells[0]) cells[0].merge=0
+    p.merge=top
     center(p)
   }
 
@@ -402,9 +425,10 @@ function createArena(skins, name, random = Math.random) {
     const t=Math.max(0,1-p.merge/1.5)
     return .42+3.58*t*t*(3-2*t)
   }
-  const timers=['shield','merge','haste','ejectWait','spikeGuard']
+  const timers=['shield','haste','ejectWait','spikeGuard']
   function move(p,dt,drag) {
     for (const k of timers) p[k]=Math.max(0,p[k]-dt)
+    syncMerge(p,dt)
     if (p.ejectWait<1e-8) p.ejectWait=0
     if (p.bot && (p.think-=dt)<=0) plan(p)
     const base=p.bot?140*Math.pow(100/p.mass,.19):Math.max(165,270*Math.pow(100/p.mass,.115))
@@ -461,6 +485,7 @@ function createArena(skins, name, random = Math.random) {
   }
 
   function collide() {
+    const meMass=me.mass
     for (const p of pilots) {
       if (p.shield) continue
       for (const c of p.cells) {
@@ -471,7 +496,14 @@ function createArena(skins, name, random = Math.random) {
             if (c.mass<other.mass*1.2 || !within(c,other,radius(c.mass)-radius(other.mass)*.22)) continue
             c.mass+=other.mass*.8
             q.cells.splice(i,1)
-            if (q.cells.length<2) q.merge=0
+            if (q.cells.length<2) {
+              q.merge=0
+              if (q.cells[0]) q.cells[0].merge=0
+            } else {
+              let top=0
+              for (const cell of q.cells) if (cell.merge>top) top=cell.merge
+              q.merge=top
+            }
             center(p)
             center(q)
             if (p===me) {
@@ -479,7 +511,14 @@ function createArena(skins, name, random = Math.random) {
               emit(c,'吞噬 '+q.name+' +'+Math.round(other.mass*.8)+' Token','eat')
             }
             if (!q.cells.length) {
-              if (q===me) {game.end=p.name+' 吞噬了你'; return}
+              if (q===me) {
+                // Rank the player by their standing entering the fatal collision, not 0 mass.
+                q.mass=meMass
+                rank()
+                q.mass=0
+                game.end=p.name+' 吞噬了你'
+                return
+              }
               spawn(q,false)
             } else if (q===me) emit(q,'损失分身','loss')
           }
@@ -514,7 +553,7 @@ function createArena(skins, name, random = Math.random) {
     moveSpikes(dt,drag)
     for (const p of pilots) move(p,dt,drag)
     collide()
-    rank()
+    if (!game.end) rank()
     if (game.time<1e-7 && !game.end) {
       game.time=0
       game.end=game.rank===1?'登顶成功！':'时间到！'

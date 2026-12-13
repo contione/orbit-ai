@@ -35,30 +35,41 @@ function advance(game,seconds) {
   for(let i=0;i<Math.round(seconds*60);i++) game.step(dt)
 }
 
-test('a large cell can swallow multiple overlapping siblings immediately in either order',()=>{
+test('overlapping siblings stay separate during merge cooldown regardless of mass difference',()=>{
   for(const reverse of [false,true]) {
     const game=arena()
-    const [big,small]=pair(game,{rearMass:90,frontMass:30,rearX:1500,frontX:1515})
+    const [big,small]=pair(game,{rearMass:180,frontMass:30,rearX:1500,frontX:1515})
     const distant={...small,x:1700}
     game.me.cells.push({...small,x:1485},distant)
     if(reverse) game.me.cells.reverse()
     game.step(dt)
-    assert.equal(game.me.cells.length,2)
-    assert.ok(game.me.cells.includes(distant))
-    assert.equal(big.mass,150)
-    assert.equal(game.me.mass,180)
+    assert.equal(game.me.cells.length,4)
+    assert.equal(big.mass,180)
+    assert.equal(game.me.mass,270)
     assert.ok(game.me.merge>5)
   }
 })
 
-test('overlap needs a 20 percent advantage until normal merging unlocks',()=>{
-  for (const mass of [59,60]) {
+test('more split cells take longer to recombine even after feeding creates unequal sizes',()=>{
+  function mergeTime(splits) {
     const game=arena()
-    pair(game,{rearMass:mass,frontMass:50,rearX:1500,frontX:1510})
-    game.step(dt)
-    assert.equal(game.me.cells.length,mass===60?1:2)
-    assert.equal(game.me.mass,mass+50)
+    game.me.cells[0].mass=game.me.mass=1600
+    for(let s=0;s<splits;s++) game.split()
+    game.eject(game.me,'center')
+    for(let frame=1;frame<=900;frame++) {
+      game.step(dt)
+      if(game.me.cells.length===1) return frame/60
+    }
+    return Infinity
   }
+  const two=mergeTime(1)
+  const four=mergeTime(2)
+  const eight=mergeTime(3)
+  const sixteen=mergeTime(4)
+  assert.ok(two>=5.9 && two<7, 'two cells merge near 6s: '+two)
+  assert.ok(four>two, 'four cells ('+four+') take longer than two ('+two+')')
+  assert.ok(eight>four, 'eight cells ('+eight+') take longer than four ('+four+')')
+  assert.ok(sixteen>eight, 'sixteen cells ('+sixteen+') take longer than eight ('+eight+')')
 })
 
 test('the timer permits contact merging without absorbing a distant cell',()=>{

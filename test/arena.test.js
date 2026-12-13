@@ -98,12 +98,12 @@ test('every eligible cell splits on each press up to 16 cells',()=>{
   assert.ok(g.me.cells.every(c=>c.mass>=80))
   assert.equal(g.me.mass,2048)
   assert.ok(g.me.cells.reduce((sum,c)=>sum+c.mass,0)===2048)
-  advance(g,5.9)
+  advance(g,10.85)
   assert.equal(g.me.cells.length,16)
   assert.ok(!g.split())
-  advance(g,.11)
+  advance(g,.15)
   assert.equal(g.me.cells.length,1)
-  assert.ok(Math.abs(g.me.mass-2048)<2)
+  assert.ok(Math.abs(g.me.mass-2048)<6)
 })
 test('splitting requires an eligible cell and preserves the other cells',()=>{
   const g=game()
@@ -202,6 +202,21 @@ test('full ten-minute match, real bots, rank and final whistle',()=>{
   assert.ok(g.end)
   assert.equal(g.order[g.rank-1],g.me)
   for(const a of g.pilots) assert.ok(a.mass>0 && Number.isFinite(a.x) && Number.isFinite(a.y))
+})
+test('elimination preserves the player rank instead of dropping to last place',()=>{
+  const g=game(24)
+  g.me.shield=0
+  g.me.cells[0].mass=g.me.mass=300
+  for(const bot of g.pilots.slice(2)) {
+    bot.mass=bot.cells[0].mass=80
+    bot.think=10
+    bot.dx=bot.dy=0
+  }
+  contact(g,420)
+  g.step(dt)
+  assert.match(g.end,/吞噬了你/)
+  assert.equal(g.rank,2)
+  assert.equal(g.me.mass,0)
 })
 test('the top player wins on timeout',()=>{
   const g=game()

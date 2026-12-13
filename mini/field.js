@@ -47,9 +47,11 @@ function drawField(p,s,platform) {
     const reach=Math.hypot(c.x-me.x,c.y-me.y)+g.radius(c.mass)
     if (reach>spread) spread=reach
   }
-  const massZoom=Math.min(1.65,Math.max(.74,Math.min(w/840,(h-top)/550)))*Math.pow(100/Math.max(100,me.mass),.24)
-  const spreadZoom=spread>0?Math.min(w,h-top)*.42/spread:massZoom
-  const target=Math.max(.42,Math.min(massZoom,spreadZoom))
+  const baseZoom=Math.min(1.55,Math.max(.72,Math.min(w/840,(h-top)/550)))
+  const massZoom=baseZoom*Math.pow(100/Math.max(100,me.mass),.34)
+  const spreadZoom=spread>0?Math.min(w,h-top)*.32/spread:massZoom
+  const minZoom=Math.max(.22,Math.min(w,h-top)/g.size)
+  const target=Math.max(minZoom,Math.min(massZoom,spreadZoom))
   if(s.camera?.game!==g || w!==s.camera.w || h!==s.camera.h) {
     s.camera={game:g,w,h,zoom:target,time:g.time,radii:new WeakMap(),angles:new WeakMap()}
   }

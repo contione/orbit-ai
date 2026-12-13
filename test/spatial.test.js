@@ -80,6 +80,7 @@ test('lightning attraction reindexes a token when it crosses a cell boundary',()
 
 test('ejected packets move across buckets, expire, and leave the index usable',()=>{
   const game=makeArena()
+  game.spikes.length=0 // Keep the entire flight path clear for the expiry check.
   assert.ok(game.eject())
   const packet=game.food[0]
   const start=packet.x

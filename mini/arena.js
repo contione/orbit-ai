@@ -16,9 +16,10 @@ function createArena(skins, name, random = Math.random) {
   const feedback = []
   const spikes=[],effects=[]
   const spikeThreshold=150
+  const spikeRadius=58
   // Keep two landmarks close to the spawn and distribute the rest across lanes.
   function placeSpike(x,y) {
-    spikes.push({x,y,r:58,cooldown:0})
+    spikes.push({x,y,r:spikeRadius,cooldown:0,vx:0,vy:0,phase:y})
   }
   placeSpike(1320,1450)
   placeSpike(1750,1340)
@@ -93,7 +94,7 @@ function createArena(skins, name, random = Math.random) {
   const splitThreshold=80
   const game = {
     pilots, food, size, radius, feedback, step, split, eject, maxCells, splitThreshold,
-    ejectInterval, ejectSource, steer:(dx,dy)=>steer(me,dx,dy),
+    ejectInterval, rearCell, ejectSource, steer:(dx,dy)=>steer(me,dx,dy),
     spikes,effects,spikeThreshold,
     collected:0, spent:0, stolen:0,
     duration, time: duration, kills: 0, peak: 100, rank: 1, end: '', order: []
@@ -157,7 +158,7 @@ function createArena(skins, name, random = Math.random) {
 
   // Project onto the current aim. Never switch to draining the receiver
   // just because the trailing cell is too small to send another packet.
-  function ejectSource(p=me) {
+  function rearCell(p=me) {
     let rear, back=Infinity
     for (const c of p.cells) {
       const along=(c.x-p.x)*p.aimX+(c.y-p.y)*p.aimY
@@ -166,6 +167,10 @@ function createArena(skins, name, random = Math.random) {
         back=along
       }
     }
+    return rear
+  }
+  function ejectSource(p=me) {
+    const rear=rearCell(p)
     return rear && rear.mass>=32 ? rear : null
   }
   function pickupLocked(f,p,c) {
@@ -254,6 +259,34 @@ function createArena(skins, name, random = Math.random) {
     if (mass) {p.x=x/mass; p.y=y/mass}
   }
 
+  function pushSpike(f) {
+    const speed=Math.hypot(f.vx,f.vy)
+    if (speed<1) return false
+    for (const s of spikes) {
+      if (s.cooldown || !within(f,s,s.r+12)) continue
+      // Grow on contact, bounded so repeated feeding cannot block a lane.
+      s.r=Math.min(spikeRadius+12,s.r+2)
+      s.x=clamp(s.x,s.r)
+      s.y=clamp(s.y,s.r)
+      // A hit transfers one impulse along the shot, even for a glancing hit.
+      s.vx=(s.vx||0)+f.vx/speed*820
+      s.vy=(s.vy||0)+f.vy/speed*820
+      return true
+    }
+    return false
+  }
+
+  function moveSpikes(dt,drag) {
+    for (const s of spikes) {
+      if (s.cooldown || (!s.vx && !s.vy)) continue
+      const x=s.x+s.vx*dt,y=s.y+s.vy*dt
+      s.x=clamp(x,s.r)
+      s.y=clamp(y,s.r)
+      s.vx=s.x===x && Math.abs(s.vx)>1?s.vx*drag:0
+      s.vy=s.y===y && Math.abs(s.vy)>1?s.vy*drag:0
+    }
+  }
+
   function touchSpike(p) {
     if (p.spikeGuard || p.cells.length+3>maxCells) return
     for (const c of p.cells) {
@@ -273,6 +306,8 @@ function createArena(skins, name, random = Math.random) {
         p.merge=8
         p.spikeGuard=1
         spike.cooldown=12
+        spike.r=spikeRadius
+        spike.vx=spike.vy=0
         effects.push({x:spike.x,y:spike.y,life:.65})
         center(p)
         if (p===me) emit(c,'触刺 · 分裂 ×4','spike')
@@ -281,15 +316,63 @@ function createArena(skins, name, random = Math.random) {
     }
   }
 
+  function resolveCells(p) {
+    const cells=p.cells
+    if (p.merge<1e-7) p.merge=0
+    // Swallow before pushing peers apart, regardless of their array order.
+    scan: for (let i=0;i<cells.length;i++) {
+      for (let j=i+1;j<cells.length;j++) {
+        const a=cells[i],b=cells[j]
+        const big=a.mass>=b.mass?a:b, small=big===a?b:a
+        if (p.merge && big.mass<small.mass*1.2) continue
+        const r=radius(big.mass),sr=radius(small.mass)
+        if (!within(big,small,p.merge?r-sr*.22:r+sr)) continue
+        if (p.merge) {
+          // A launched cell may still be inside a sibling while moving away.
+          const x=small.x-big.x,y=small.y-big.y
+          const outward=x*(small.vx-big.vx)+y*(small.vy-big.vy)
+          if (outward>cellPull(p)*(x*x+y*y)) continue
+        }
+        const share=small.mass/(big.mass+small.mass)
+        big.mass+=small.mass
+        const pad=radius(big.mass)
+        big.x=clamp(big.x+(small.x-big.x)*share,pad)
+        big.y=clamp(big.y+(small.y-big.y)*share,pad)
+        big.vx+=(small.vx-big.vx)*share
+        big.vy+=(small.vy-big.vy)*share
+        cells[i]=big
+        cells.splice(j,1)
+        if (p===me && (p.merge || cells.length===1)) emit(big,'合体！','merge')
+        // The survivor may now reach a cell checked earlier in this step.
+        i=-1
+        continue scan
+      }
+    }
+    if (p.merge) for (let i=0;i<cells.length;i++) {
+      for (let j=i+1;j<cells.length;j++) {
+        const a=cells[i],b=cells[j]
+        if (Math.max(a.mass,b.mass)>=Math.min(a.mass,b.mass)*1.2) continue
+        const r=radius(a.mass),sr=radius(b.mass),d=distance(a,b)
+        const offset=(r+sr)*Math.min(1,p.merge*2)-d
+        if (offset<=0) continue
+        const dx=(d?(b.x-a.x)/d:1)*offset/2,dy=(d?(b.y-a.y)/d:0)*offset/2
+        a.x=clamp(a.x-dx,r); a.y=clamp(a.y-dy,r)
+        b.x=clamp(b.x+dx,sr); b.y=clamp(b.y+dy,sr)
+      }
+    }
+    if (cells.length===1) p.merge=0
+    center(p)
+  }
+
+  const cellPull=p=>p.cells.length===1?0:p.merge<1?5:.7
   const timers=['shield','merge','haste','ejectWait','spikeGuard']
   function move(p,dt,drag) {
     for (const k of timers) p[k]=Math.max(0,p[k]-dt)
     if (p.ejectWait<1e-8) p.ejectWait=0
     if (p.bot && (p.think-=dt)<=0) plan(p)
     const speed = (p.bot ? 140 : 205)*Math.pow(100/p.mass,.19)*(p.haste ? 1.45 : 1)
+    const pull=cellPull(p)
     for (const c of p.cells) {
-      // Soft tether brings the halves together before the timed merge.
-      const pull = p.cells.length===1 ? 0 : p.merge<1 ? 5 : .7
       const r = radius(c.mass)
       c.x = clamp(c.x+dt*(c.vx+(p.x-c.x)*pull+speed*p.dx),r)
       c.y = clamp(c.y+dt*(c.vy+(p.y-c.y)*pull+speed*p.dy),r)
@@ -335,25 +418,7 @@ function createArena(skins, name, random = Math.random) {
       }
     }
     center(p)
-    if (p.cells.length>1) {
-      if (p.merge<1e-7) {
-        const r=radius(p.mass)
-        p.merge=0
-        p.cells=[{x:clamp(p.x,r),y:clamp(p.y,r),mass:p.mass,vx:0,vy:0}]
-        if (p===me) emit(p,'合体！','merge')
-      } else for(let i=0;i<p.cells.length;i++) {
-        for(let j=i+1;j<p.cells.length;j++){
-          const a=p.cells[i],b=p.cells[j]
-          const d=distance(a,b)
-          const offset=(radius(a.mass)+radius(b.mass))*Math.min(1,p.merge*2)-d
-          if (offset<=0) continue
-          const dx=(d?(b.x-a.x)/d:1)*offset, dy=(d?(b.y-a.y)/d:0)*offset
-          a.x=clamp(a.x-dx/2,radius(a.mass)); a.y=clamp(a.y-dy/2,radius(a.mass))
-          b.x=clamp(b.x+dx/2,radius(b.mass)); b.y=clamp(b.y+dy/2,radius(b.mass))
-        }
-      }
-      center(p)
-    }
+    if (p.cells.length>1) resolveCells(p)
     touchSpike(p)
   }
 
@@ -402,11 +467,13 @@ function createArena(skins, name, random = Math.random) {
       if (f.age>=12) {food.splice(i,1);continue}
       f.x=clamp(f.x+f.vx*dt,12)
       f.y=clamp(f.y+f.vy*dt,12)
+      if (pushSpike(f)) {food.splice(i,1);continue}
       f.vx*=packetDrag
       f.vy*=packetDrag
     }
     rebuildFoodIndex()
     const drag=Math.exp(-5*dt)
+    moveSpikes(dt,drag)
     for (const p of pilots) move(p,dt,drag)
     collide()
     rank()

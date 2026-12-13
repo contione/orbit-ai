@@ -55,6 +55,8 @@ function drawField(p,s,platform) {
     }
   }
   worldMap.spikes(p,g,visible,zoom,platform.reduced)
+  const shooter=g.rearCell()
+  const aimUp=me.aimY<-.52
   for (let j=order.length-1;j>=0;j--) {
     const a=order[j]
     if(a.merge>0 && a.merge<1.3 && !platform.reduced) {
@@ -86,11 +88,11 @@ function drawField(p,s,platform) {
       if (a.shield) disk(c.x,c.y,r+5/zoom,null,'#89bdff',1.8/zoom)
       else if (threat) disk(c.x,c.y,r+4/zoom,null,'#ff7658',2/zoom)
       else if (a===me) disk(c.x,c.y,r+4/zoom,null,mint,2/zoom)
-      if (j===0 && c===a.cells[0]) image('crown',c.x,c.y-r-9,27,20)
+      if (j===0 && c===a.cells[0]) image('crown',c.x,c.y-r-9-(c===shooter && aimUp?26/zoom:0),27,20)
       if(a.cells.length>1 && c!==a.cells[0]) continue
       const label=a.name+(a===me?' (我)':'')
       const fs=compact?13:16
-      const ly=c.y+r+(fs+3)/zoom
+      const ly=c.y+r+(fs+3+(c===shooter && me.aimY>.52?24:0))/zoom
       text(label,c.x,ly,fs/zoom,a===me?mint:white,146/zoom,'center',700,3/zoom)
       if (a.cells.length===1 || r*zoom>40) {
         const pop=compact?10:12
@@ -101,6 +103,18 @@ function drawField(p,s,platform) {
     }
   }
   ctx.restore()
+  // Keep the pointer legible at every zoom and anchored to the actual donor.
+  if (shooter) {
+    const r=camera.radii.get(shooter) || g.radius(shooter.mass)
+    ctx.save()
+    ctx.translate(cx+shooter.x*zoom,cy+shooter.y*zoom)
+    ctx.rotate(Math.atan2(me.aimY,me.aimX))
+    ctx.translate(r*zoom+10,0)
+    if (!compact) ctx.scale(1.2,1.2)
+    line([0,-9,19,0,0,9,4,0],3,ink,g.ejectSource()?mint:'#a8bad2')
+    line([3,-6,15,0,3,6],1.5,white)
+    ctx.restore()
+  }
   let lastX,lastY
   for(let i=g.feedback.length-1,shown=0;i>=0 && shown<2;i--) {
     const e=g.feedback[i]
@@ -110,6 +124,7 @@ function drawField(p,s,platform) {
     const x=Math.max(half,Math.min(w-half,cx+anchor.x*zoom))
     const crown=me===order[0] && anchor===me.cells[0]
     let y=cy+(anchor.y-g.radius(anchor.mass))*zoom-(me.haste?69:27)-(crown?22:0)
+    if (anchor===shooter && aimUp) y-=26
     if (!platform.reduced) y-=(.75-e.life)*14
     if (shown && Math.abs(x-lastX)<150 && Math.abs(y-lastY)<22) y=lastY-22
     if (y<top+94 || y>h-15) continue
@@ -126,7 +141,7 @@ function drawField(p,s,platform) {
     const c=a.cells[0]
     const margin=compact?116:158
     const x=Math.max(margin,Math.min(w-margin,cx+c.x*zoom))
-    const y=cy+(c.y-g.radius(c.mass))*zoom-(a===order[0]?54:33)
+    const y=cy+(c.y-g.radius(c.mass))*zoom-(a===order[0]?54:33)-(c===shooter && aimUp?26:0)
     if (y<top+82 || y>h-30) continue
     if (a!==me) {
       if (y<top+119 || y>h-165) continue

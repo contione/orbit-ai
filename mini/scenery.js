@@ -141,17 +141,23 @@ function spikes(p,g,visible,zoom,reduced) {
       }
       continue
     }
-    const danger=g.me.cells.length<=5 && !g.me.spikeGuard &&
+    const danger=g.me.cells.length+3<=g.maxCells && !g.me.spikeGuard &&
       g.me.cells.some(c=>c.mass>=g.spikeThreshold && Math.hypot(c.x-s.x,c.y-s.y)<s.r+g.radius(c.mass)+175)
-    const pulse=Math.sin(t*7+s.x)
+    const phase=s.phase || 0
+    const pulse=Math.sin(t*7+phase)
     const r=s.r
+    if (!reduced && (s.vx || s.vy)) {
+      const tail=Math.min(.15,130/Math.hypot(s.vx,s.vy))
+      line([s.x-s.vx*tail,s.y-s.vy*tail,s.x,s.y],r*.72,'#a1ff432e')
+      line([s.x-s.vx*tail,s.y-s.vy*tail,s.x,s.y],r*.16,'#c4ff7377')
+    }
     if(danger) {
       disk(s.x,s.y,r+10+pulse*3,'#ff62502e','#ff7c53',2/zoom)
       disk(s.x,s.y,r+16+pulse*4,null,'#ff714d80',1/zoom)
     }
     ctx.save()
     ctx.translate(s.x,s.y)
-    ctx.rotate(t*.08+s.y)
+    ctx.rotate(t*.08+phase)
     p.thorn(r,danger)
     ctx.restore()
   }

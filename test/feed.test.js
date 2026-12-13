@@ -35,6 +35,43 @@ function advance(game,seconds) {
   for(let i=0;i<Math.round(seconds*60);i++) game.step(dt)
 }
 
+test('a large cell can swallow multiple overlapping siblings immediately in either order',()=>{
+  for(const reverse of [false,true]) {
+    const game=arena()
+    const [big,small]=pair(game,{rearMass:90,frontMass:30,rearX:1500,frontX:1515})
+    const distant={...small,x:1700}
+    game.me.cells.push({...small,x:1485},distant)
+    if(reverse) game.me.cells.reverse()
+    game.step(dt)
+    assert.equal(game.me.cells.length,2)
+    assert.ok(game.me.cells.includes(distant))
+    assert.equal(big.mass,150)
+    assert.equal(game.me.mass,180)
+    assert.ok(game.me.merge>5)
+  }
+})
+
+test('overlap needs a 20 percent advantage until normal merging unlocks',()=>{
+  for (const mass of [59,60]) {
+    const game=arena()
+    pair(game,{rearMass:mass,frontMass:50,rearX:1500,frontX:1510})
+    game.step(dt)
+    assert.equal(game.me.cells.length,mass===60?1:2)
+    assert.equal(game.me.mass,mass+50)
+  }
+})
+
+test('the timer permits contact merging without absorbing a distant cell',()=>{
+  const game=arena()
+  pair(game,{rearMass:50,frontMass:50})
+  game.me.merge=dt
+  game.step(dt)
+  assert.equal(game.me.cells.length,2)
+  advance(game,1)
+  assert.equal(game.me.cells.length,1)
+  assert.equal(game.me.mass,100)
+})
+
 test('a rear cell ejects mass and the leading cell grows only after receiving it',()=>{
   const game=arena()
   const [rear,front]=pair(game,{rearMass:70,frontMass:60})

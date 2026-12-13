@@ -116,13 +116,14 @@ function scenery(p,s,zoom,cx,cy,reduced) {
 
 function squareMesh(p,w,h,cx,cy,zoom) {
   const {ctx}=p
-  const step=zoom*(zoom<.67?48:24)
+  // Fixed world-space tiles: squares look larger when small/zoomed in and shrink smoothly as you grow.
+  const step=56*zoom
   const dx=cx%step,dy=cy%step
   ctx.beginPath()
   for(let x=dx;x<w;x+=step) {ctx.moveTo(x,0);ctx.lineTo(x,h)}
   for(let y=dy;y<h;y+=step) {ctx.moveTo(0,y);ctx.lineTo(w,y)}
   p.path(null,'#bbd5e21c',.9)
-  const unit=step*6
+  const unit=step*4
   ctx.fillStyle='#c8e5f34a'
   for(let x=cx%unit;x<w;x+=unit) for(let y=cy%unit;y<h;y+=unit) {
     ctx.fillRect(x-1.25,y-1.25,2.5,2.5)

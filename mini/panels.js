@@ -50,7 +50,7 @@ function drawPanel(p,s,buttons) {
       s.pages=pages
     } else if(screen==='help') {
       const tips=[
-        ['胜负','两分钟内争夺 Token 榜首，被吞噬即出局。'],
+        ['胜负','十分钟内争夺 Token 榜首，被吞噬即出局。'],
         ['移动','拖动摇杆，或用鼠标、WASD、方向键。'],
         ['吞噬','吸入 Token 成长，高出对方 20% 可吞噬。'],
         ['吐出','单球满 32 后按 Q 吐出 10，长按可连吐。','eject'],

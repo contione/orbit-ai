@@ -1,4 +1,11 @@
 const worldMap=typeof module!=='undefined'?require('./scenery'):{scenery,radar,spikes}
+const tagXs=[],tagYs=[]
+const clock=n=>('0'+n).slice(-2)
+const skillControls=[
+  ['dash','加速','Space','mint',53,61,36],
+  ['split','分裂','E','violet',128,86,29],
+  ['eject','吐出','Q','coral',55,141,29]
+]
 
 function drawField(p,s,platform) {
   const {ctx,ink,white,mint,coral,muted,panel,box,button,image,ball,disk,line,text,token,glass}=p
@@ -25,20 +32,24 @@ function drawField(p,s,platform) {
   const verticalLimit=h-top<480 ? .09 : h-top<640 ? .14 : .21
   camera.y=(h+top)/2+inset(me.y,h-top,compact ? verticalLimit : .24)
   const cx=camera.x-me.x*zoom, cy=camera.y-me.y*zoom
+  const viewLeft=-cx/zoom,viewRight=(w-cx)/zoom
+  const viewTop=-cy/zoom,viewBottom=(h-cy)/zoom
   worldMap.scenery(p,s,zoom,cx,cy,platform.reduced)
   ctx.save()
   ctx.translate(cx,cy);ctx.scale(zoom,zoom)
-  const visible=(q,r)=>Math.abs(q.x*zoom+cx-w/2)<w/2+r*zoom && Math.abs(q.y*zoom+cy-h/2)<h/2+r*zoom
+  const visible=(q,r)=>q.x>viewLeft-r && q.x<viewRight+r && q.y>viewTop-r && q.y<viewBottom+r
+  const tokenSize=Math.min(10,Math.max(5,4.4/zoom))
+  const tokenWave=Math.sin(t*4)*1.6
   for (let i=g.food.length-1;i>=0;i--) {
     const f=g.food[i]
     if(!visible(f,27)) continue
-    if (f.kind==='token') token(f.x,f.y,Math.min(10,Math.max(5,4.4/zoom))*(.88+(i%4)*.075),s.map==='grid'?'gem':f.kind,f.color)
+    if (f.kind==='token') token(f.x,f.y,tokenSize*(.88+(i%4)*.075),s.map==='grid'?'gem':f.kind,f.color)
     else {
       if (f.owner && f.age<.6) {
         line([f.x-f.vx*.13,f.y-f.vy*.13,f.x,f.y],11,'#ff876145')
         line([f.x-f.vx*.105,f.y-f.vy*.105,f.x,f.y],3,coral)
       }
-      token(f.x,f.y+Math.sin(t*4)*1.6,Math.max(16,11/zoom),f.kind)
+      token(f.x,f.y+tokenWave,Math.max(16,11/zoom),f.kind)
     }
   }
   worldMap.spikes(p,g,visible,zoom,platform.reduced)
@@ -85,15 +96,16 @@ function drawField(p,s,platform) {
   if (anchor) {
     const center=Math.max(92,Math.min(w-92,cx+anchor.x*zoom))
     const baseline=cy+(anchor.y-g.radius(anchor.mass))*zoom-(me.burstLabel?69:27)-(me===order[0]?22:0)
-    g.feedback.slice(-2).reverse().forEach((e,index)=>{
+    for(let index=0;index<2 && index<g.feedback.length;index++) {
+      const e=g.feedback[g.feedback.length-1-index]
       const py=baseline-index*22-(.75-e.life)*14
-      if (py<top+94) return
+      if (py<top+94) continue
       ctx.globalAlpha=Math.min(e.life*2.6,1)
       text(e.label,center,py,compact?14:17,e.kind==='eject'?coral:mint,185,'center',700,4)
-    })
+    }
     ctx.globalAlpha=1
   }
-  const tags=[]
+  let tagCount=0
   for (let i=-1;i<order.length;i++) {
     const a=i===-1?me:order[i]
     if(i>=0 && a===me) continue
@@ -107,9 +119,13 @@ function drawField(p,s,platform) {
       if (y<top+119 || y>h-165) continue
       if (!compact && y<top+418 && (x+margin>w-270 || x-margin<176)) continue
       if (Math.abs(y-camera.y)<g.radius(me.mass)*zoom+30 && Math.abs(x-camera.x)<margin+g.radius(me.mass)*zoom) continue
-      if (tags.some(k=>Math.abs(k.y-y)<38 && Math.abs(k.x-x)<margin*2)) continue
+      let overlaps=false
+      for(let k=0;k<tagCount;k++) {
+        if(Math.abs(tagYs[k]-y)<38 && Math.abs(tagXs[k]-x)<margin*2) {overlaps=true;break}
+      }
+      if(overlaps) continue
     }
-    tags.push({x,y})
+    tagXs[tagCount]=x;tagYs[tagCount++]=y
     ctx.globalAlpha=Math.min(1,a.burstLabel*4)
     p.modelTag(a.skin,x,y,compact?24:32,a.haste?a.haste/4:a.boost/.6)
     ctx.globalAlpha=1
@@ -117,14 +133,13 @@ function drawField(p,s,platform) {
 
   const y=top+(compact?36:49)
   const sec=Math.ceil(g.time)
-  const clock=n=>('0'+n).slice(-2)
   const clockW=compact?Math.min(144,w*.266):Math.min(w*.205,300)
   glass(w/2,y,clockW,compact?48:70)
   text(clock(Math.floor(sec/60))+':'+clock(sec%60),w/2,y-6,compact?20:34,sec<=10?coral:white)
   const start=w/2-clockW*.4, end=w/2+clockW*.4
   const barY=y+(compact?13:22)
   line([start,barY,end,barY],compact?4:6,'#354963')
-  line([start,barY,start+(end-start)*g.time/120,barY],compact?4:6,sec<=10?coral:mint)
+  line([start,barY,start+(end-start)*g.time/g.duration,barY],compact?4:6,sec<=10?coral:mint)
   const pad=w<360?25:33
   button('pause','暂停',w-pad,y,41,41,panel,'pause')
   button('sound',s.soundLabel,w-pad-48,y,41,41,panel,s.soundIcon)
@@ -152,7 +167,8 @@ function drawField(p,s,platform) {
     text('实时排名',x-73,rail+20,15,white,120,'left')
     text('TOKEN',x+102,rail+20,12,muted,66,'right')
     line([x-109,rail+39,x+109,rail+39])
-    order.slice(0,5).forEach((a,i)=>{
+    for(let i=0;i<Math.min(5,order.length);i++) {
+      const a=order[i]
       const py=rail+59+i*35
       if (a===me) glass(x,py,230,32,mint,true,10)
       text(clock(i+1),x-95,py,14,muted)
@@ -160,7 +176,7 @@ function drawField(p,s,platform) {
       text(a===me?'我':a.name,x-38,py,14,white,82,'left')
       token(x+56,py,6)
       text(Math.round(a.mass),x+102,py,14,white,37,'right')
-    })
+    }
   }
   if (compact && h-top>570) worldMap.radar(p,g,49,top+115,35)
   if (status) {
@@ -175,14 +191,12 @@ function drawField(p,s,platform) {
 function drawSkills(p,s,platform) {
   const {w,h,game:g}=s
   const {me}=g
-  const {line,disk,white,mint,violet,coral}=p
+  const {line,disk,white}=p
   const scale=Math.min(w/360,h/360,platform.touch?1:1.22)
-  const controls=[
-    ['dash','加速','Space',mint,me.cooldown/4,false,53,61,36],
-    ['split','分裂','E',violet,me.merge/me.mergeTime,me.mass<80,128,86,29],
-    ['eject','吐出','Q',coral,me.ejectWait/.32,!me.cells.some(c=>c.mass>=32),55,141,29]
-  ]
-  controls.forEach(([id,label,key,color,cool,locked,dx,dy,radius])=>{
+  for(const [id,label,key,colorName,dx,dy,radius] of skillControls) {
+    const color=p[colorName]
+    const cool=id==='dash'?me.cooldown/4:id==='split'?me.merge/me.mergeTime:me.ejectWait/.32
+    const locked=id==='split'?me.mass<80:id==='eject'?!me.cells.some(c=>c.mass>=32):false
     const x=w-dx*scale,y=h-dy*scale,r=radius*scale
     const held=id==='eject' && s.ejectPointer!==null
     const active=p.frame.hover===id || held || (id==='dash' && me.boost>0)
@@ -194,7 +208,7 @@ function drawSkills(p,s,platform) {
       ctx.arc(x,y,r-3,-Math.PI/2,Math.PI*(1.5-2*cool))
       p.path(null,white,2)
     }
-  })
+  }
   if (platform.touch) {
     const {x,y,dx,dy}=s.stick || {x:70,y:h-82,dx:0,dy:0}
     disk(x,y,48,'#0e203bae','#7595b9',1.5)

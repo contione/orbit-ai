@@ -79,7 +79,7 @@ function drawLobby(p,s,platform) {
     ctx.translate(ah*.28,ay+lift);ctx.transform(1,0,-.14,1,0,0)
     text('开始游戏',0,0,ah*.47,white,iw*.58,'center',800)
     ctx.restore()
-    if (mobile || platform.touch) text('拖动移动   ·   长按连吐   ·   两分钟争夺榜首',0,mobile?689:870,mobile?14:19,muted)
+    if (mobile || platform.touch) text('拖动移动   ·   长按连吐   ·   十分钟争夺榜首',0,mobile?689:870,mobile?14:19,muted)
     else for (const [key,label,x,width] of [['A','向左选择',-260,39],['D','向右选择',-64,39],['Enter','开始游戏',142,68]]) {
       box(x,873,width,30,6,panel,1,border)
       text(key,x,873,17)

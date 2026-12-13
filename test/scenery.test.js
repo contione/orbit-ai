@@ -12,7 +12,7 @@ function scene(x,y,reduced=false) {
   }
   const p={ctx,image:(id,x,y)=>{images[id]={x,y}},disk:noop,box:noop,path:noop,
     line:(points,width,color)=>{if(color==='#ff8fa4') edges.push(points)}}
-  scenery(p,{w:1000,h:700,game:{me:{x,y},size:3000,time:110}},1,500-x,350-y,reduced)
+  scenery(p,{w:1000,h:700,game:{me:{x,y},size:3000,duration:600,time:590}},1,500-x,350-y,reduced)
   return {images,edges}
 }
 

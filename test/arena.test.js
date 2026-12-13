@@ -152,12 +152,26 @@ test('a surviving half can continue and grow back',()=>{
   assert.equal(g.end,'')
   assert.equal(g.split(),false)
 })
-test('full 7200-tick match, real bots, rank and final whistle',()=>{
-  const g=arena(skins,'player')
+test('late-game cells stay inside the arena without capping their score',()=>{
+  const g=game()
+  const c=g.me.cells[0]
+  g.spikes.length=0
+  c.mass=g.me.mass=1e6
+  c.x=c.y=0
+  g.step(dt)
+  const r=g.radius(c.mass)
+  assert.equal(r,g.size/12)
+  assert.ok(c.x>=r && c.y>=r)
+  assert.ok(g.me.mass>900000)
+})
+test('full ten-minute match, real bots, rank and final whistle',()=>{
+  let seed=27
+  const g=arena(skins,'player',()=>((seed=seed*16807%2147483647)/2147483647))
   assert.equal(g.pilots.length,24)
+  assert.equal(g.time,600)
   // Keep the player safe to isolate the timeout branch from elimination.
-  g.me.shield=121
-  advance(g,119,1)
+  g.me.shield=g.duration+1
+  advance(g,599,1)
   assert.equal(g.end,'')
   assert.ok(g.order[0].mass>155)
   advance(g,1)
@@ -168,6 +182,6 @@ test('full 7200-tick match, real bots, rank and final whistle',()=>{
 })
 test('the top player wins on timeout',()=>{
   const g=game()
-  advance(g,120)
+  advance(g,g.duration)
   assert.equal(g.end,'登顶成功！')
 })

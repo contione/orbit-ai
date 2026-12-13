@@ -56,7 +56,7 @@ test('WeChat entry routes touches, keyboard, storage and background pause',t=>{
   handlers.KeyboardConfirm({value:'玩家甲'})
   tap(195,682)
   assert.equal(store['orbitAI.v1'].name,'玩家甲')
-  assert.ok(labels.includes('02:00'))
+  assert.ok(labels.includes('10:00'))
   tap(336,633)
   assert.ok(labels.includes('−10 Token'))
   tap(337,719)

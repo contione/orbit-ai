@@ -4,7 +4,7 @@ function space(p,s,zoom,cx,cy,reduced) {
   const {w,h,game:g}=s
   const {size,me}=g
   const dx=me.x/size-.5, dy=me.y/size-.5
-  const t=reduced?0:120-g.time
+  const t=reduced?0:g.duration-g.time
   const slim=w<h
   const span=Math.min(w,h*1.55)
   const backX=reduced?0:dx*.24,backY=reduced?0:dy*.23
@@ -131,7 +131,7 @@ function squareMesh(p,w,h,cx,cy,zoom) {
 
 function spikes(p,g,visible,zoom,reduced) {
   const {ctx,disk,line}=p
-  const t=reduced?0:120-g.time
+  const t=reduced?0:g.duration-g.time
   for (const s of g.spikes) {
     if(!visible(s,s.r+28)) continue
     if(s.cooldown>0) {

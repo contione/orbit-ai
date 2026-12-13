@@ -16,7 +16,7 @@ function session(){
   },catalog,arena,()=>surface,render,render,render)
   runtime.resize(390,844,3)
   runtime.act('start')
-  runtime.state.game.me.shield=120
+  runtime.state.game.me.shield=runtime.state.game.duration
   return {runtime,canvas,paintCount:()=>paints,surface,music}
 }
 test('slow frames lower physical resolution only and normal frames restore it',()=>{
@@ -25,7 +25,7 @@ test('slow frames lower physical resolution only and normal frames restore it',(
   for(let i=0;i<120;i++) runtime.tick(1/30)
   assert.ok(canvas.width>=390 && canvas.width<780)
   assert.equal(runtime.state.w,390)
-  assert.ok(Math.abs(runtime.state.game.time-116)<.01)
+  assert.ok(Math.abs(runtime.state.game.time-(runtime.state.game.duration-4))<.01)
   for(let i=0;i<2000;i++) runtime.tick(1/60)
   assert.equal(canvas.width,780)
 })

@@ -1,10 +1,16 @@
 /* Fixed-step simulation, identical on WeChat and the web. Coordinates are world units. */
 function createArena(skins, name, random = Math.random) {
   const size = 3000
-  const radius = mass => Math.sqrt(mass) * 4.5
+  // Keep late-game cells from covering the arena and eating every respawn.
+  // Mass still counts in full for rankings and combat.
+  const radius = mass => Math.min(size / 12, Math.sqrt(mass) * 4.5)
   const clamp = (v, pad) => Math.min(size - pad, Math.max(pad, v))
   const position = () => 75 + random() * (size - 150)
   const distance = (a,b) => Math.hypot(a.x - b.x, a.y - b.y)
+  function within(a,b,range) {
+    const dx=a.x-b.x, dy=a.y-b.y
+    return Math.abs(dx)<=range && Math.abs(dy)<=range && Math.hypot(dx,dy)<=range
+  }
   const pilots = []
   const food = []
   const feedback = []
@@ -34,12 +40,11 @@ function createArena(skins, name, random = Math.random) {
     const by=Math.min(bucketWidth-1,Math.max(0,Math.floor(y/bucketSize)))
     return by*bucketWidth+bx
   }
-  function indexFood(f,index) {
-    const key=bucketKey(f.x,f.y)
+  function indexFood(f,index,key=bucketKey(f.x,f.y)) {
     const bucket=foodBuckets[key]
     bucket.items[bucket.count++]=f
     f._spatialCell=key
-    if (index!==undefined) f._spatialIndex=index
+    f._spatialIndex=index
   }
   function rebuildFoodIndex() {
     for (const bucket of foodBuckets) bucket.count=0
@@ -59,10 +64,13 @@ function createArena(skins, name, random = Math.random) {
     f.x=x;f.y=y
     if (key===next) return
     removeFood(f)
-    indexFood(f,f._spatialIndex)
+    indexFood(f,f._spatialIndex,next)
   }
+  // Process each cell's candidates before reusing this buffer for the next cell.
+  const found=[]
+  const reverseIndex=(a,b)=>b._spatialIndex-a._spatialIndex
   function nearbyFood(x,y,range) {
-    const found=[]
+    found.length=0
     const left=Math.floor((x-range)/bucketSize), right=Math.floor((x+range)/bucketSize)
     const top=Math.floor((y-range)/bucketSize), bottom=Math.floor((y+range)/bucketSize)
     for(let ix=left;ix<=right;ix++) for(let iy=top;iy<=bottom;iy++) {
@@ -74,14 +82,15 @@ function createArena(skins, name, random = Math.random) {
       }
     }
     // Preserve reverse pickup order and seeded respawns across grid boundaries.
-    if (found.length>1) found.sort((a,b)=>b._spatialIndex-a._spatialIndex)
+    if (found.length>1) found.sort(reverseIndex)
     return found
   }
+  const duration = 10 * 60
   const game = {
     pilots, food, size, radius, feedback, step, dash, split, eject,
     spikes,effects,spikeThreshold,
     collected:0, spent:0, stolen:0,
-    time: 120, kills: 0, peak: 100, rank: 1, end: '', order: []
+    duration, time: duration, kills: 0, peak: 100, rank: 1, end: '', order: []
   }
 
   function spawn(p, first) {
@@ -118,7 +127,10 @@ function createArena(skins, name, random = Math.random) {
   rank()
 
   function rank() {
-    game.order = pilots.slice().sort((a,b)=>b.mass-a.mass)
+    // Start in pilot order each time so ties never depend on the previous rank.
+    for (let i=0;i<pilots.length;i++) game.order[i]=pilots[i]
+    game.order.length=pilots.length
+    game.order.sort((a,b)=>b.mass-a.mass)
     game.rank = game.order.indexOf(me)+1
     game.peak = Math.max(game.peak, Math.round(me.mass))
   }
@@ -189,12 +201,11 @@ function createArena(skins, name, random = Math.random) {
     for (const q of pilots) {
       if (q===p || q.shield>0) continue
       for (const c of q.cells) {
-        const d = distance(c,p)
-        if (d>420) continue
+        if (Math.abs(c.x-p.x)>420 || Math.abs(c.y-p.y)>420) continue
         const run = c.mass > p.cells[0].mass*1.18
         const hunt = c.mass*1.22 < p.cells[0].mass
         const weight = run ? 3.1 : hunt ? 1.4 : 0
-        const score = weight * (420-d)
+        const score = weight * (420-distance(c,p))
         if (score>best) {target=c; best=score; danger=run}
       }
     }
@@ -228,9 +239,9 @@ function createArena(skins, name, random = Math.random) {
     if (p.spikeGuard || p.cells.length>5) return
     for (const c of p.cells) {
       if (c.mass<spikeThreshold) continue
+      const cellRadius=radius(c.mass)
       for (const spike of spikes) {
-        if (spike.cooldown || Math.abs(c.x-spike.x)>radius(c.mass)+spike.r ||
-          distance(c,spike)>radius(c.mass)+spike.r*.82) continue
+        if (spike.cooldown || !within(c,spike,cellRadius+spike.r*.82)) continue
         const mass=c.mass/4,r=radius(mass)
         const direction=Math.atan2(p.aimY,p.aimX)+Math.PI/4
         const parts=[]
@@ -252,8 +263,9 @@ function createArena(skins, name, random = Math.random) {
     }
   }
 
-  function move(p,dt) {
-    for (const k of ['shield','merge','boost','cooldown','haste','burstLabel','ejectWait','spikeGuard']) p[k]=Math.max(0,p[k]-dt)
+  const timers=['shield','merge','boost','cooldown','haste','burstLabel','ejectWait','spikeGuard']
+  function move(p,dt,drag) {
+    for (const k of timers) p[k]=Math.max(0,p[k]-dt)
     if (p.bot && (p.think-=dt)<=0) plan(p)
     const speed = (p.bot ? 140 : 205)*Math.pow(100/p.mass,.19)*(p.haste ? 1.45 : 1)
     const burst = p.boost>0
@@ -263,8 +275,8 @@ function createArena(skins, name, random = Math.random) {
       const r = radius(c.mass)
       c.x = clamp(c.x+dt*(c.vx+(p.x-c.x)*pull+speed*(burst ? p.aimX*2.45 : p.dx)),r)
       c.y = clamp(c.y+dt*(c.vy+(p.y-c.y)*pull+speed*(burst ? p.aimY*2.45 : p.dy)),r)
-      c.vx *= Math.exp(-5*dt)
-      c.vy *= Math.exp(-5*dt)
+      c.vx *= drag
+      c.vy *= drag
       if (c.mass>180) c.mass -= (c.mass-180)*.028*dt
       const reach=r+(burst || p.haste ? 90 : 24)
       for (const f of nearbyFood(c.x,c.y,reach)) {
@@ -299,11 +311,9 @@ function createArena(skins, name, random = Math.random) {
         }
         if (f.owner) {
           removeFood(f)
-          const index=food.indexOf(f)
-          if (index!==-1) {
-            food.splice(index,1)
-            rebuildFoodIndex()
-          }
+          // Only the short tail of packets after this one changes position.
+          food.splice(f._spatialIndex,1)
+          for (let i=f._spatialIndex;i<food.length;i++) food[i]._spatialIndex=i
         } else moveFood(f,position(),position())
       }
     }
@@ -338,7 +348,7 @@ function createArena(skins, name, random = Math.random) {
           if (p===q || q.shield) continue
           for (let i=q.cells.length-1;i>=0;i--) {
             const other=q.cells[i]
-            if (c.mass<other.mass*1.2 || distance(c,other)>radius(c.mass)-radius(other.mass)*.22) continue
+            if (c.mass<other.mass*1.2 || !within(c,other,radius(c.mass)-radius(other.mass)*.22)) continue
             c.mass+=other.mass*.8
             q.cells.splice(i,1)
             if (q.cells.length<2) q.merge=0
@@ -367,19 +377,20 @@ function createArena(skins, name, random = Math.random) {
       if ((feedback[i].life-=dt)<=0) feedback.splice(i,1)
     }
     steer(me,dx,dy)
-    rebuildFoodIndex()
-    let expired=false
+    const packetDrag=Math.exp(-3.3*dt)
     for (let i=food.length-1;i>=0;i--) {
       const f=food[i]
       if (!f.owner) break // ejected packets are appended after permanent tokens
       f.age+=dt
-      if (f.age>=12) {removeFood(f);food.splice(i,1);expired=true;continue}
-      moveFood(f,clamp(f.x+f.vx*dt,12),clamp(f.y+f.vy*dt,12))
-      f.vx*=Math.exp(-3.3*dt)
-      f.vy*=Math.exp(-3.3*dt)
+      if (f.age>=12) {food.splice(i,1);continue}
+      f.x=clamp(f.x+f.vx*dt,12)
+      f.y=clamp(f.y+f.vy*dt,12)
+      f.vx*=packetDrag
+      f.vy*=packetDrag
     }
-    if (expired) rebuildFoodIndex()
-    for (const p of pilots) move(p,dt)
+    rebuildFoodIndex()
+    const drag=Math.exp(-5*dt)
+    for (const p of pilots) move(p,dt,drag)
     collide()
     rank()
     if (game.time<1e-7 && !game.end) {

@@ -152,6 +152,7 @@ window.onkeydown=e=>{
 window.onkeyup=e=>game.key(e.code,false)
 function pressGame(e) {
   if (e.button!==0) return
+  if (host.touch && canFull()) fullscreen(true)
   e.preventDefault()
   e.currentTarget.setPointerCapture(e.pointerId)
   game.pointer('down',e.pointerType==='mouse'?'mouse':e.pointerId,e.clientX-left,e.clientY-topOffset)

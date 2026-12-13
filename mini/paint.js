@@ -1,7 +1,7 @@
 function createPaint(ctx, platform, buttons) {
   const ink='#070e24', white='#f7faff', mint='#43f7fa', violet='#b195ff'
   const coral='#ff9d8c', muted='#aec1df', border='#506489', panel='#0c1732ed'
-  const palette=[mint,'#87bbff','#c68cff','#ff939f']
+  const palette=[mint,'#8acfff','#cb87ff','#ff8aaf','#ffcf64','#77fbc0']
   const images = new Map()
   function image(id,x,y,w,h=w) {
     if (!images.has(id)) {
@@ -183,6 +183,15 @@ function createPaint(ctx, platform, buttons) {
     }
   }
   function token(x,y,r,kind='token',i=0) {
+    if (kind==='token') {
+      const color=palette[i%palette.length]
+      disk(x,y,r*1.95,color+'0f',null)
+      disk(x,y,r*1.42,color+'26',null)
+      disk(x,y,r,color,'#ffffffbd',r*.115)
+      disk(x+r*.15,y+r*.17,r*.76,'#1410562b',null)
+      disk(x-r*.29,y-r*.34,r*.29,white,null)
+      return
+    }
     const fill=kind==='packet'?coral:kind==='gold'?'#ffcf53':kind==='bolt'?violet:palette[i%4]
     ctx.save()
     ctx.translate(x,y);ctx.scale(r/10,r/10)

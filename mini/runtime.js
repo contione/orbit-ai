@@ -90,7 +90,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     } else if (cmd==='group') {s.group=Number(arg);s.page=0}
     else if (cmd==='next'||cmd==='previous') s.page=(s.page+s.pages+(cmd==='next'?1:-1))%s.pages
     else if (cmd==='sound') {s.sound=!s.sound;save()}
-    else if (cmd==='home'||cmd==='back') {s.game=null;go('lobby')}
+    else if (cmd==='home'||cmd==='back') {s.game=null;s.camera=null;go('lobby')}
     else if (cmd==='nickname') platform.edit(s.name,10)
     else if (cmd==='search') platform.edit(s.query,32)
     else if (cmd==='clear') {s.query='';s.page=0;platform.edit('',32)}
@@ -180,7 +180,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     if (s.screen!=='play') return
     if (id==='mouse') {
       if (target) return
-      s.stick={id,x:s.w/2,y:(s.h+s.top)/2}
+      s.stick={id,x:s.camera?.x??s.w/2,y:s.camera?.y??(s.h+s.top)/2}
     } else if (type==='down' && !s.stick) s.stick={id,x,y}
     const a=s.stick
     if (!a || a.id!==id) return

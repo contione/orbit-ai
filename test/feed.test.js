@@ -234,3 +234,26 @@ test('an opponent can intercept a packet between the two cells',()=>{
   assert.equal(opponent.mass,110)
   assert.equal(game.food.length,0)
 })
+
+test('split cells gather faster when stationary and smaller cells move faster',()=>{
+  const moving=arena(), idle=arena()
+  pair(moving,{rearMass:60,frontMass:60,rearX:1300,frontX:1700})
+  pair(idle,{rearMass:60,frontMass:60,rearX:1300,frontX:1700})
+  for(let i=0;i<60;i++) {
+    moving.step(dt,1,0)
+    idle.step(dt,0,0)
+  }
+  const movingGap=Math.hypot(moving.me.cells[1].x-moving.me.cells[0].x,moving.me.cells[1].y-moving.me.cells[0].y)
+  const idleGap=Math.hypot(idle.me.cells[1].x-idle.me.cells[0].x,idle.me.cells[1].y-idle.me.cells[0].y)
+  assert.ok(idleGap<movingGap-20,'idle gap '+idleGap+' should be smaller than moving gap '+movingGap)
+
+  const light=arena(), heavy=arena()
+  light.me.cells[0].mass=light.me.mass=60
+  heavy.me.cells[0].mass=heavy.me.mass=600
+  const lightStart=light.me.cells[0].x, heavyStart=heavy.me.cells[0].x
+  for(let i=0;i<60;i++) {
+    light.step(dt,1,0)
+    heavy.step(dt,1,0)
+  }
+  assert.ok(light.me.cells[0].x-lightStart > heavy.me.cells[0].x-heavyStart)
+})

@@ -146,3 +146,16 @@ test('a spike beside two map edges cannot send any resulting shard outside the a
     assert.ok(cell.x<=g.size-r && cell.y<=g.size-r)
   }
 })
+
+test('a spike near the 16-cell cap bursts into the remaining available slots',()=>{
+  const g=game()
+  const spike=g.spikes[0]
+  g.me.cells=Array.from({length:13},(_,i)=>({x:400+i*20,y:400,mass:40,vx:0,vy:0,merge:6}))
+  g.me.cells.push({x:spike.x,y:spike.y,mass:180,vx:0,vy:0,merge:6})
+  g.me.merge=6
+  g.me.mass=13*40+180
+  g.step(dt)
+  assert.equal(g.me.cells.length,16)
+  close(g.me.mass,700)
+  assert.ok(spike.cooldown>11.9)
+})

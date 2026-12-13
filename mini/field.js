@@ -12,14 +12,14 @@ function largestCell(a) {
   return largest
 }
 
-function drawAim(p,shot,x,y,r,scale) {
+function drawAim(p,angle,x,y,r,scale,ready,primary=true) {
   const {ctx,mint}=p
-  const ready=shot.cell.mass>=32
   const color=ready?mint:'#adbed2'
   const ring=r+8, span=Math.min(.57,17*scale/ring)
   ctx.save()
+  if (!primary) ctx.globalAlpha=.62
   ctx.translate(x,y)
-  ctx.rotate(Math.atan2(shot.dy,shot.dx))
+  ctx.rotate(angle)
   ctx.beginPath()
   ctx.arc(0,0,ring,-span,span)
   p.path(null,'#08142688',5*scale)
@@ -41,11 +41,21 @@ function drawField(p,s,platform) {
   const {me,order}=g
   const t=platform.reduced?0:s.t
   const compact=w<920 || h-top<610
-  const target=Math.min(1.65,Math.max(.74,Math.min(w/840,(h-top)/550)))*Math.pow(100/Math.max(100,me.mass),.24)
-  if(s.camera?.game!==g || w!==s.camera.w || h!==s.camera.h) s.camera={game:g,w,h,zoom:target,time:g.time,radii:new WeakMap()}
+  let spread=0
+  for (const c of me.cells) {
+    const reach=Math.hypot(c.x-me.x,c.y-me.y)+g.radius(c.mass)
+    if (reach>spread) spread=reach
+  }
+  const massZoom=Math.min(1.65,Math.max(.74,Math.min(w/840,(h-top)/550)))*Math.pow(100/Math.max(100,me.mass),.24)
+  const spreadZoom=spread>0?Math.min(w,h-top)*.42/spread:massZoom
+  const target=Math.max(.42,Math.min(massZoom,spreadZoom))
+  if(s.camera?.game!==g || w!==s.camera.w || h!==s.camera.h) {
+    s.camera={game:g,w,h,zoom:target,time:g.time,radii:new WeakMap(),angles:new WeakMap()}
+  }
   const camera=s.camera
-  const elapsed=camera.time-g.time
+  const elapsed=Math.max(0,camera.time-g.time)
   const ease=platform.reduced?1:1-Math.exp(-22*elapsed)
+  const turnEase=platform.reduced?1:1-Math.exp(-26*elapsed)
   camera.zoom+=(target-camera.zoom)*(platform.reduced?1:1-Math.exp(-6*elapsed))
   camera.time=g.time
   const zoom=camera.zoom
@@ -83,67 +93,91 @@ function drawField(p,s,platform) {
       token(f.x,f.owner?f.y:f.y+tokenWave,Math.max(16,11/zoom),f.kind)
     }
   }
-  worldMap.spikes(p,g,visible,zoom,platform.reduced)
   const ejectPlan=g.planEject(me,s.ejectMode||'aim')
+  const shotByCell=new Map()
+  for (const shot of ejectPlan.shots) shotByCell.set(shot.cell,shot)
   const primary=largestCell(me)
-  const aimY=c=>ejectPlan.shots.find(shot=>shot.cell===c)?.dy || 0
+  const aimY=c=>shotByCell.get(c)?.dy ?? me.aimY
   const changedCount=camera.count!==me.cells.length
   camera.count=me.cells.length
   for (let j=order.length-1;j>=0;j--) {
     const a=order[j]
-    const main=a===me?primary:largestCell(a)
     if(a.merge>0 && a.merge<1.3 && !platform.reduced) {
       for (const c of a.cells) {
         line([a.x,a.y,c.x,c.y],7,'#4fe8fb2a')
         line([a.x,a.y,c.x,c.y],1.5,'#85fffba9')
       }
     }
-    for (const c of a.cells) {
-      let r=g.radius(c.mass)
-      if (a===me && !platform.reduced) {
-        // Ease small changes only. Splits and merges need their new outline immediately.
-        const prev=camera.radii.get(c)
-        if (!changedCount && prev && Math.abs(prev-r)<r*.25) r=prev+(r-prev)*ease
-        camera.radii.set(c,r)
-      }
-      if (!visible(c,r+45)) continue
-      if (a.haste) {
-        ctx.save()
-        ctx.translate(c.x,c.y)
-        ctx.rotate(Math.atan2(a.aimY,a.aimX))
-        const length=r*2.9
-        image('trail',-length*.52,0,length,r*2.22)
-        ctx.restore()
-      }
-      const threat=a!==me && !a.shield && me.cells.some(cell=>cell.mass*1.2<=c.mass)
-      disk(c.x,c.y+r*.16,r*1.04,'#03081e70',null)
-      ball(a.skin,c.x,c.y,r)
-      if (a.shield) disk(c.x,c.y,r+5/zoom,null,'#89bdff',1.8/zoom)
-      else if (threat) disk(c.x,c.y,r+4/zoom,null,'#ff7658',2/zoom)
-      else if (a===me) disk(c.x,c.y,r+4/zoom,null,mint,2/zoom)
-      if (c===ejectPlan.receiver) disk(c.x,c.y,r+8/zoom,null,'#72ffcf',2.5/zoom)
-      if (c!==main) continue
-      const direction=a===me?aimY(c):0
-      if (j===0) image('crown',c.x,c.y-r-9-(direction<-.52?26/zoom:0),27,20)
-      const label=a.name+(a===me?' (我)':'')
-      const fs=compact?13:16
-      const ly=c.y+r+(fs+3+(direction>.52?24:0))/zoom
-      text(label,c.x,ly,fs/zoom,a===me?mint:white,146/zoom,'center',700,3/zoom)
-      if (a.cells.length===1 || r*zoom>40) {
-        const pop=compact?10:12
-        const cyLabel=ly+(fs+5)/zoom
-        box(c.x,cyLabel,(compact?61:76)/zoom,(pop+6)/zoom,9/zoom,'#091834ce',.7/zoom,'#8bc6f9a0')
-        text(Math.round(c.mass)+' Token',c.x,cyLabel,pop/zoom,white,(compact?54:69)/zoom)
+  }
+  function drawPilotCells(aboveSpike) {
+    for (let j=order.length-1;j>=0;j--) {
+      const a=order[j]
+      const main=a===me?primary:largestCell(a)
+      for (const c of a.cells) {
+        if ((c.mass>=g.spikeThreshold)!==aboveSpike) continue
+        let r=g.radius(c.mass)
+        if (a===me && !platform.reduced) {
+          // Ease small changes only. Splits and merges need their new outline immediately.
+          const prev=camera.radii.get(c)
+          if (!changedCount && prev && Math.abs(prev-r)<r*.25) r=prev+(r-prev)*ease
+          camera.radii.set(c,r)
+        }
+        if (!visible(c,r+45)) continue
+        if (a.haste) {
+          ctx.save()
+          ctx.translate(c.x,c.y)
+          ctx.rotate(Math.atan2(a.aimY,a.aimX))
+          const length=r*2.9
+          image('trail',-length*.52,0,length,r*2.22)
+          ctx.restore()
+        }
+        const threat=a!==me && !a.shield && me.cells.some(cell=>cell.mass*1.2<=c.mass)
+        disk(c.x,c.y+r*.16,r*1.04,'#03081e70',null)
+        ball(a.skin,c.x,c.y,r)
+        if (a.shield) disk(c.x,c.y,r+5/zoom,null,'#89bdff',1.8/zoom)
+        else if (threat) disk(c.x,c.y,r+4/zoom,null,'#ff7658',2/zoom)
+        else if (a===me) disk(c.x,c.y,r+4/zoom,null,mint,2/zoom)
+        if (c===ejectPlan.receiver) disk(c.x,c.y,r+8/zoom,null,'#72ffcf',2.5/zoom)
+        if (c!==main) continue
+        const direction=a===me?aimY(c):0
+        if (j===0) image('crown',c.x,c.y-r-9-(direction<-.52?26/zoom:0),27,20)
+        const label=a.name+(a===me?' (我)':'')
+        const fs=compact?13:16
+        const ly=c.y+r+(fs+3+(direction>.52?24:0))/zoom
+        text(label,c.x,ly,fs/zoom,a===me?mint:white,146/zoom,'center',700,3/zoom)
+        if (a.cells.length===1 || r*zoom>40) {
+          const pop=compact?10:12
+          const cyLabel=ly+(fs+5)/zoom
+          box(c.x,cyLabel,(compact?61:76)/zoom,(pop+6)/zoom,9/zoom,'#091834ce',.7/zoom,'#8bc6f9a0')
+          text(Math.round(c.mass)+' Token',c.x,cyLabel,pop/zoom,white,(compact?54:69)/zoom)
+        }
       }
     }
   }
+  // Small cells can hide under spikes; cells big enough to burst render above them.
+  drawPilotCells(false)
+  worldMap.spikes(p,g,visible,zoom,platform.reduced)
+  drawPilotCells(true)
   ctx.restore()
-  // Show the real shot path for aim, feed, and mutual-feed inputs.
-  for (const shot of ejectPlan.shots) {
-    const cell=shot.cell
+  // Show smooth directional arrows on every split cell, emphasizing active eject sources.
+  const crowded=me.cells.length>2
+  for (const cell of me.cells) {
+    const shot=shotByCell.get(cell)
+    const dx=shot?shot.dx:me.aimX, dy=shot?shot.dy:me.aimY
+    const targetAngle=Math.atan2(dy,dx)
+    let angle=camera.angles.get(cell)
+    if (angle===undefined || turnEase>=1) angle=targetAngle
+    else {
+      let diff=targetAngle-angle
+      while (diff>Math.PI) diff-=Math.PI*2
+      while (diff<-Math.PI) diff+=Math.PI*2
+      angle+=diff*turnEase
+    }
+    camera.angles.set(cell,angle)
     const r=camera.radii.get(cell) || g.radius(cell.mass)
-    if (ejectPlan.shots.length>2 && cell.mass<32) continue
-    drawAim(p,shot,cx+cell.x*zoom,cy+cell.y*zoom,r*zoom,ejectPlan.shots.length>2?.74:compact?1:1.17)
+    const isShooter=Boolean(shot)
+    const scale=crowded?(isShooter?.78:.64):(compact?1:1.17)*(isShooter?1:.84)
+    drawAim(p,angle,cx+cell.x*zoom,cy+cell.y*zoom,r*zoom,scale,cell.mass>=32,isShooter)
   }
   let lastX,lastY
   for(let i=g.feedback.length-1,shown=0;i>=0 && shown<2;i--) {
@@ -208,7 +242,7 @@ function drawField(p,s,platform) {
   }
   control('pause','暂停',w-pad,'pause')
   control('sound',s.soundLabel,w-pad-46,s.soundIcon)
-  const status=s.tip || (me.shield?'保护中 '+Math.ceil(me.shield)+'s':me.haste?'极速 '+Math.ceil(me.haste)+'s':'')
+  const status=s.tip || (me.shield?'保护中 '+Math.ceil(me.shield)+'s':me.haste?'极速 '+Math.ceil(me.haste)+'s':me.cells.length>1 && me.merge>0?'合体 '+Math.ceil(me.merge)+'s':'')
   if (compact) {
     const stat=Math.min(120,w*.31),sx=stat/2+10
     hud(sx,y,stat,46)

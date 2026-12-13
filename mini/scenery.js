@@ -141,7 +141,7 @@ function spikes(p,g,visible,zoom,reduced) {
       }
       continue
     }
-    const danger=g.me.cells.length+3<=g.maxCells && !g.me.spikeGuard &&
+    const danger=g.me.cells.length<g.maxCells && !g.me.spikeGuard &&
       g.me.cells.some(c=>c.mass>=g.spikeThreshold && Math.hypot(c.x-s.x,c.y-s.y)<s.r+g.radius(c.mass)+175)
     const phase=s.phase || 0
     const pulse=Math.sin(t*7+phase)

@@ -328,18 +328,19 @@ function createArena(skins, name, random = Math.random) {
   }
 
   function touchSpike(p) {
-    if (p.spikeGuard || p.cells.length+3>maxCells) return
+    if (p.spikeGuard || p.cells.length>=maxCells) return
     for (const c of p.cells) {
       if (c.mass<spikeThreshold) continue
       const cellRadius=radius(c.mass)
       for (const spike of spikes) {
         if (spike.cooldown || !within(c,spike,cellRadius+spike.r*.82)) continue
-        const mass=c.mass/4,r=radius(mass)
-        const direction=Math.atan2(p.aimY,p.aimX)+Math.PI/4
+        const pieces=Math.min(4,maxCells-p.cells.length+1)
+        const mass=c.mass/pieces,r=radius(mass)
+        const direction=Math.atan2(p.aimY,p.aimX)+Math.PI/pieces
         const parts=[]
-        const cooldown=8+Math.max(0,p.cells.length+3-4)*.35
-        for(let i=0;i<4;i++){
-          const angle=direction+i*Math.PI/2
+        const cooldown=8+Math.max(0,p.cells.length+pieces-1-4)*.35
+        for(let i=0;i<pieces;i++){
+          const angle=direction+i*Math.PI*2/pieces
           const dx=Math.cos(angle),dy=Math.sin(angle)
           parts.push({x:clamp(c.x+r*dx,r),y:clamp(c.y+r*dy,r),vx:dx*725,vy:dy*725,mass,merge:cooldown})
         }
@@ -353,7 +354,7 @@ function createArena(skins, name, random = Math.random) {
         spike.vx=spike.vy=0
         effects.push({x:spike.x,y:spike.y,life:.65})
         center(p)
-        if (p===me) emit(c,'触刺 · 分裂 ×4','spike')
+        if (p===me) emit(c,'触刺 · 分裂 ×'+pieces,'spike')
         return
       }
     }
@@ -419,11 +420,13 @@ function createArena(skins, name, random = Math.random) {
     center(p)
   }
 
-  // Let cells travel together, then gradually close the gap before merging.
+  // Let cells travel together, gather faster when stationary, then close in before merging.
   function cellPull(p) {
     if (p.cells.length===1) return 0
+    const idle=!p.dx && !p.dy
+    const base=idle?.92:.42
     const t=Math.max(0,1-p.merge/1.5)
-    return .42+3.58*t*t*(3-2*t)
+    return base+(4-base)*t*t*(3-2*t)
   }
   const timers=['shield','haste','ejectWait','spikeGuard']
   function move(p,dt,drag) {

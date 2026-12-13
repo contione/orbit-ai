@@ -5,7 +5,39 @@ const search=document.querySelector('#search')
 const nav=document.querySelector('nav')
 const storageKey='orbitAI.v1'
 let structure=''
+const root=document.documentElement
+const notice=document.querySelector('#notice')
+const installed=matchMedia('(display-mode: standalone), (display-mode: fullscreen)')
+const inFull=()=>Boolean(document.fullscreenElement || document.webkitFullscreenElement)
+const standalone=()=>navigator.standalone || installed.matches
+const canFull=()=>Boolean((root.requestFullscreen && document.fullscreenEnabled!==false) ||
+  (root.webkitRequestFullscreen && document.webkitFullscreenEnabled!==false))
+let triedAuto=false,noticeTimer
+function explainFullscreen() {
+  const apple=/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)
+  notice.textContent=apple?'用 Safari 打开，点「分享」→「添加到主屏幕」，再从桌面图标启动。':'当前浏览器未开启全屏。请在系统浏览器中打开，或从浏览器菜单添加到主屏幕。'
+  notice.hidden=false
+  clearTimeout(noticeTimer)
+  noticeTimer=setTimeout(()=>{notice.hidden=true},5500)
+}
+async function fullscreen(auto) {
+  notice.hidden=true
+  if (auto && (triedAuto || inFull() || standalone())) return
+  triedAuto=true
+  try {
+    if (inFull()) {
+      await (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+    } else if (canFull()) {
+      if (root.requestFullscreen) await root.requestFullscreen({navigationUI:'hide'})
+      else await root.webkitRequestFullscreen()
+    } else if (!auto) explainFullscreen()
+  } catch {
+    if (!auto) explainFullscreen()
+  }
+}
 const host={
+  fullscreen,
+  fullLabel:()=>inFull()?'退出全屏':standalone()?null:canFull()?'进入全屏':'全屏说明',
   canvas, base:'mini/', font:'"Segoe UI", "Microsoft YaHei", sans-serif', nativeInput:true, reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,
   touch:matchMedia('(pointer: coarse)').matches,
   load:()=>localStorage.getItem(storageKey),
@@ -77,9 +109,15 @@ input.onkeydown=search.onkeydown=e=>{
     if (e.target===search) game.act('back')
   }
 }
+let left=0,topOffset=0
 function resize() {
-  game.resize(innerWidth,innerHeight,devicePixelRatio)
+  const rect=canvas.getBoundingClientRect()
+  left=rect.left
+  topOffset=rect.top
+  if(rect.width && rect.height) game.resize(rect.width,rect.height,devicePixelRatio)
 }
+if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas)
+for(const name of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(name,resize)
 window.onresize=resize
 window.onblur=game.hide
 document.onvisibilitychange=()=>{if(document.hidden) game.hide()}
@@ -94,7 +132,7 @@ function pressGame(e) {
   if (e.button!==0) return
   e.preventDefault()
   e.currentTarget.setPointerCapture(e.pointerId)
-  game.pointer('down',e.pointerType==='mouse'?'mouse':e.pointerId,e.clientX,e.clientY)
+  game.pointer('down',e.pointerType==='mouse'?'mouse':e.pointerId,e.clientX-left,e.clientY-topOffset)
 }
 canvas.onpointerdown=pressGame
 for(const event of ['contextmenu','selectstart','dragstart']) {
@@ -102,7 +140,7 @@ for(const event of ['contextmenu','selectstart','dragstart']) {
     if (e.target.tagName!=='INPUT') e.preventDefault()
   })
 }
-window.onpointermove=e=>game.pointer('move',e.pointerType==='mouse'?'mouse':e.pointerId,e.clientX,e.clientY)
+window.onpointermove=e=>game.pointer('move',e.pointerType==='mouse'?'mouse':e.pointerId,e.clientX-left,e.clientY-topOffset)
 function releaseGame(e) {
   game.pointer('up',e.pointerType==='mouse'?'mouse':e.pointerId)
 }

@@ -1,0 +1,11 @@
+{
+  "name":"算力大乱斗 · ORBIT AI",
+  "short_name":"算力大乱斗",
+  "lang":"zh-CN",
+  "start_url":"./",
+  "scope":"./",
+  "display":"fullscreen",
+  "theme_color":"#030822",
+  "background_color":"#030822",
+  "icons":[{"src":"mini/assets/glass-mint.png","sizes":"420x420","type":"image/png"}]
+}

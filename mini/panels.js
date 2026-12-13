@@ -3,7 +3,7 @@ function drawPanel(p,s,buttons) {
   const {ctx,white,panel,violet,mint,border,box,text,button,hit,ball,image,layer}=p
   const titles={gallery:'球球图鉴',scores:'本地战绩',help:'怎么玩',pause:'暂停中',over:'本局结算'}
   const tall=screen==='gallery', width=tall?532:404
-  const height=tall?705:screen==='pause'?306:466
+  const height=tall?705:screen==='pause'?(s.fullLabel?366:306):466
   const scale=Math.min((w-26)/width,(h-top-28)/height,1.25)
   buttons.length=0
   ctx.fillStyle='#00041acc';ctx.fillRect(0,0,w,h)
@@ -86,7 +86,8 @@ function drawPanel(p,s,buttons) {
       p.token(-97,100,13,'gold')
       text(Math.round(game.me.mass)+' Token    第 '+game.rank+' 名',14,100,19)
       button('resume','继续游戏',0,167,305,56,mint,'',23)
-      button('home','放弃本局，返回大厅',0,241,305,49)
+      if (s.fullLabel) button('fullscreen',s.fullLabel,0,235,305,48)
+      button('home','放弃本局，返回大厅',0,s.fullLabel?299:241,305,49)
     } else {
       ball(skin,0,124,43)
       if (game.rank===1) image('crown',0,78,46,35)

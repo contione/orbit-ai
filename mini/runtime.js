@@ -41,6 +41,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
   }
   function render() {
     buttons.length=0
+    s.fullLabel=platform.fullLabel?.()
     if (s.game) field(p,s,platform)
     else lobby(p,s,platform)
     if (s.screen!=='play' && s.screen!=='lobby') panel(p,s,buttons)
@@ -57,6 +58,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     lag=0
   }
   function start() {
+    if (platform.touch) platform.fullscreen?.(true)
     const rest=skins.filter(a=>a!==s.skin)
     for(let i=rest.length-1;i>0;i--) {
       const j=Math.floor(Math.random()*(i+1))
@@ -69,6 +71,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
   function act(id) {
     const [cmd,arg]=id.split(':')
     if (cmd==='start') start()
+    else if (cmd==='fullscreen') platform.fullscreen?.(false)
     else if (cmd==='left'||cmd==='right') {
       const i=skins.indexOf(s.skin)+(cmd==='left'?-1:1)
       s.skin=skins[(i+skins.length)%skins.length]

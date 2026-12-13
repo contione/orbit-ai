@@ -60,6 +60,13 @@ function createPaint(ctx, platform, buttons) {
     ctx.scale(size/24,size/24)
     const stroke=pts=>line(pts,1.9,ink)
     switch(key) {
+      case 'fullscreen':
+      case 'exitFull':
+        for (const dx of [-1,1]) for(const dy of [-1,1]) {
+          const outer=key==='fullscreen'?9:3
+          stroke([dx*(12-outer),dy*outer,dx*outer,dy*outer,dx*outer,dy*(12-outer)])
+        }
+        break
       case 'search':
         disk(-2,-2,6.8,null,ink,2.4)
         stroke([3,3,10,10])

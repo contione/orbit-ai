@@ -120,13 +120,13 @@ function squareMesh(p,w,h,cx,cy,zoom) {
   const step=56*zoom
   const dx=cx%step,dy=cy%step
   ctx.beginPath()
-  for(let x=dx;x<w;x+=step) {ctx.moveTo(x,0);ctx.lineTo(x,h)}
-  for(let y=dy;y<h;y+=step) {ctx.moveTo(0,y);ctx.lineTo(w,y)}
-  p.path(null,'#bbd5e21c',.9)
+  for(let x=dx;x<w;x+=step) {const px=Math.round(x)+.5;ctx.moveTo(px,0);ctx.lineTo(px,h)}
+  for(let y=dy;y<h;y+=step) {const py=Math.round(y)+.5;ctx.moveTo(0,py);ctx.lineTo(w,py)}
+  p.path(null,'#bbd5e218',1)
   const unit=step*4
-  ctx.fillStyle='#c8e5f34a'
+  ctx.fillStyle='#c8e5f340'
   for(let x=cx%unit;x<w;x+=unit) for(let y=cy%unit;y<h;y+=unit) {
-    ctx.fillRect(x-1.25,y-1.25,2.5,2.5)
+    ctx.fillRect(Math.round(x)-1,Math.round(y)-1,2,2)
   }
 }
 

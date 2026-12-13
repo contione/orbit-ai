@@ -40,16 +40,35 @@ function createPaint(ctx, platform, buttons) {
     sprites.set(key,canvas)
     return canvas
   }
+  // Crisp procedural faceted crystal spike (zero PNG blur at any zoom).
   function thorn(r,danger) {
-    const img=load('spike')
-    if (!img) return disk(0,0,r*.82,'#83da28','#c3ff61',3)
-    const bitmap=sprite(danger?'hot':'green',448,()=>{
-      ctx.shadowBlur=25
-      ctx.shadowColor=danger?'#f97238':'#90ec3699'
-      ctx.drawImage(img,-171,-171,342,342)
-    })
-    const d=bitmap?r*2.85:r*2.17
-    ctx.drawImage(bitmap||img,-d/2,-d/2,d,d)
+    const teeth=18, outer=r*1.08, inner=r*.86
+    const verts=[]
+    for (let i=0;i<teeth*2;i++) {
+      const a=i*Math.PI/teeth
+      const rad=i%2?inner:outer
+      verts.push(Math.cos(a)*rad,Math.sin(a)*rad)
+    }
+    const rim=danger?'#ff8652':'#b8ff4d'
+    const core=danger?'#f97316':'#4ade80'
+    const deep=danger?'#c2410c':'#15803d'
+    const grad=ctx.createLinearGradient(-r,-r,r,r)
+    grad.addColorStop(0,danger?'#fdba74':'#a3ff4e')
+    grad.addColorStop(.52,core)
+    grad.addColorStop(1,deep)
+    line(verts,Math.max(1.5,r*.045),rim,grad)
+    // Inner faceted crystal rings for depth like classic arena spikes.
+    const hex=[]
+    for (let i=0;i<6;i++) {
+      const a=i*Math.PI/3
+      hex.push(Math.cos(a)*r*.52,Math.sin(a)*r*.52)
+    }
+    line(hex,Math.max(1,r*.025),'#ffffff55','#ffffff24')
+    for (let i=0;i<6;i++) {
+      const a=i*Math.PI/3
+      line([Math.cos(a)*r*.52,Math.sin(a)*r*.52,Math.cos(a)*inner,Math.sin(a)*inner],Math.max(1,r*.02),'#ffffff42')
+    }
+    disk(-r*.18,-r*.18,r*.24,'#ffffff2e',null)
   }
   function path(fill,stroke,width) {
     if (fill) {ctx.fillStyle=fill; ctx.fill()}
@@ -401,13 +420,7 @@ function createPaint(ctx, platform, buttons) {
       return
     }
     if (r<17) disk(x,y,r*.96,white,color,r*.08)
-    else {
-      const shell=sprite('sphere:'+color,448,()=>sphere(0,0,220,color))
-      if (shell) {
-        const d=r*448/220
-        ctx.drawImage(shell,x-d/2,y-d/2,d,d)
-      } else sphere(x,y,r,color)
-    }
+    else sphere(x,y,r,color)
     const scale=logoScale[skin.id] || (r<17?1.58:1.43)
     if (!image('icons/'+skin.id,x,y,r*scale)) {
       text(skin.name.slice(0,1),x,y,r*.72,ink,r)
@@ -415,14 +428,13 @@ function createPaint(ctx, platform, buttons) {
   }
   const colors=['#38bdf8','#f43f8e','#a855f7','#fb7145','#facc15','#34d399']
   function token(x,y,r,kind='token',i=0) {
-    if (kind==='gem') {
+    if (kind!=='token') {
       paintToken(x,y,r,kind,i)
       return
     }
-    const basic=kind==='token'
-    const variant=basic?i%6:0
-    if(platform.surface && (kind!=='bolt'||load('bolt'))) {
-      const bitmap=sprite(kind+variant,basic?96:256,()=>paintToken(0,0,basic?24:64,kind,variant))
+    const variant=i%6
+    if (platform.surface) {
+      const bitmap=sprite('token'+variant,96,()=>paintToken(0,0,24,'token',variant))
       if (bitmap) {
         ctx.drawImage(bitmap,x-2*r,y-2*r,4*r,4*r)
         return
@@ -469,7 +481,7 @@ function createPaint(ctx, platform, buttons) {
     line([0,0,8.7,-5,8.7,5,0,10],0,null,'#14216152')
     line([0,0,-8.7,-5,0,-10,8.7,-5],0,null,'#ffffff4a')
     line([-8.7,-5,0,0,8.7,-5],1,'#ffffff96')
-    if (kind==='bolt') image('bolt',0,0,12,16)
+    if (kind==='bolt') line([1.4,-6.2,-4.4,.5,-.2,.5,-1.8,6.2,4.4,-.5,.2,-.5],.9,'#1e1042','#ffffff')
     else if (kind!=='token') text('20',0,0,10,ink,16,'center',800)
     ctx.restore()
   }

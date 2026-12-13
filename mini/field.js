@@ -112,6 +112,7 @@ function drawField(p,s,platform) {
       }
     }
   }
+  const labels=[]
   function drawPilotCells(aboveSpike) {
     for (let j=order.length-1;j>=0;j--) {
       const a=order[j]
@@ -141,19 +142,7 @@ function drawField(p,s,platform) {
         else if (threat) disk(c.x,c.y,r+4/zoom,null,'#ff7658',2/zoom)
         else if (a===me) disk(c.x,c.y,r+4/zoom,null,mint,2/zoom)
         if (c===ejectPlan.receiver) disk(c.x,c.y,r+8/zoom,null,'#72ffcf',2.5/zoom)
-        if (c!==main) continue
-        const direction=a===me?aimY(c):0
-        if (j===0) p.crown(c.x,c.y-r-9-(direction<-.52?26/zoom:0),27,20)
-        const label=a.name+(a===me?' (我)':'')
-        const fs=compact?13:16
-        const ly=c.y+r+(fs+3+(direction>.52?24:0))/zoom
-        text(label,c.x,ly,fs/zoom,a===me?mint:white,146/zoom,'center',700,3/zoom)
-        if (a.cells.length===1 || r*zoom>40) {
-          const pop=compact?10:12
-          const cyLabel=ly+(fs+5)/zoom
-          box(c.x,cyLabel,(compact?61:76)/zoom,(pop+6)/zoom,9/zoom,'#091834ce',.7/zoom,'#8bc6f9a0')
-          text(Math.round(c.mass)+' Token',c.x,cyLabel,pop/zoom,white,(compact?54:69)/zoom)
-        }
+        if (c===main) labels.push({a,c,r,top1:j===0})
       }
     }
   }
@@ -162,6 +151,22 @@ function drawField(p,s,platform) {
   worldMap.spikes(p,g,visible,zoom,platform.reduced)
   drawPilotCells(true)
   ctx.restore()
+  // Render crowns, names and mass tags in 1:1 screen space so text is never scaled blurry.
+  for (const {a,c,r,top1} of labels) {
+    const sx=Math.round(cx+c.x*zoom), sy=Math.round(cy+c.y*zoom), sr=r*zoom
+    const direction=a===me?aimY(c):0
+    if (top1) p.crown(sx,Math.round(sy-sr-12-(direction<-.52?24:0)),Math.max(22,Math.min(32,sr*.55)),Math.max(16,Math.min(24,sr*.4)))
+    const label=a.name+(a===me?' (我)':'')
+    const fs=compact?13:15
+    const ly=Math.round(sy+sr+fs+4+(direction>.52?22:0))
+    text(label,sx,ly,fs,a===me?mint:white,146,'center',700,3.2)
+    if (a.cells.length===1 || sr>40) {
+      const pop=compact?10:11.5
+      const cyLabel=Math.round(ly+fs+5)
+      box(sx,cyLabel,compact?60:72,pop+6,9,'#0a111ed4',1,'#ffffff26')
+      text(Math.round(c.mass)+' Token',sx,cyLabel,pop,white,compact?52:64,'center',600)
+    }
+  }
   // Show smooth directional arrows on every split cell, emphasizing active eject sources.
   const crowded=me.cells.length>2
   for (const cell of me.cells) {

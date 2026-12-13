@@ -79,17 +79,17 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
   function tune(dt) {
     if(skipSamples>0) {skipSamples--;return}
     if(dt>.1 || !dt) return
-    if(dt>.022) {
+    if(dt>.028) {
       normalFrames=0
       slowFrames++
     } else {
-      slowFrames=Math.max(0,slowFrames-.45)
+      slowFrames=Math.max(0,slowFrames-.6)
       normalFrames++
     }
     // Hysteresis keeps occasional stalls and refresh jitter from resizing the
     // backing store. Hit targets always stay in logical screen coordinates.
-    if(slowFrames>=12 && density>1) setDensity(Math.max(1,density-.35))
-    else if(normalFrames>360 && density<ceiling) setDensity(Math.min(ceiling,density+.2))
+    if(slowFrames>=20 && density>1) setDensity(Math.max(1,density-.3))
+    else if(normalFrames>120 && density<ceiling) setDensity(Math.min(ceiling,density+.25))
   }
   function render() {
     buttons.length=0

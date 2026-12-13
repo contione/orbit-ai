@@ -1,7 +1,6 @@
 // Keep the same media element across effects: iOS grants playback per element.
 function createGameSound(notify) {
-  const clips=['ready','tap','token','burst','spike','eject']
-  const files=Object.fromEntries(clips.map(key=>[key,'mini/assets/'+key+'.wav']))
+  const files=gameClips
   const player=new Audio(files.ready)
   player.preload='auto'
   player.setAttribute('playsinline','')
@@ -15,7 +14,7 @@ function createGameSound(notify) {
   }
   function play(id,preview=false) {
     if (document.hidden || (!preview && id!=='ready' &&
-      (status==='blocked'|| (id!=='spike' && performance.now()<until)))) return
+      (status==='blocked'|| (id==='token' && performance.now()<until)))) return
     const ticket=++serial
     clearTimeout(timer)
     const failed=()=>{

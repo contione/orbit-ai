@@ -106,16 +106,49 @@ test('repeated feeding removes each packet from the rear and transfers both to t
   assert.equal(game.food.length,0)
 })
 
-test('a full-speed split can feed the moving lead cell twice during separation',()=>{
-  for (const delay of [0,6,12,18,24,30]) {
+test('large splits halve mass and radius stays consistent across both halves',()=>{
+  for (const mass of [500,2000,10000]) {
     const game=arena()
+    game.me.mass=game.me.cells[0].mass=mass
+    assert.ok(game.split())
+    const [rear,front]=game.me.cells
+    assert.equal(rear.mass,mass/2)
+    assert.equal(front.mass,rear.mass)
+    assert.equal(game.radius(front.mass),game.radius(rear.mass))
+    assert.equal(game.me.mass,mass)
+    advance(game,.5)
+    assert.equal(game.me.cells.length,2)
+    assert.equal(front.mass,rear.mass)
+  }
+})
+
+test('heavy cells keep moving at full input and reverse on the next step',()=>{
+  for (const mass of [100,500,2000,10000]) {
+    const game=arena(),cell=game.me.cells[0]
+    game.me.mass=cell.mass=mass
+    const start=cell.x
+    for(let i=0;i<60;i++) game.step(dt,1,0)
+    const turn=cell.x
+    assert.ok(turn-start>=164.99)
+    game.step(dt,-1,0)
+    assert.ok(cell.x<turn)
+    const stopped=cell.x
+    game.step(dt,0,0)
+    assert.equal(cell.x,stopped)
+  }
+})
+
+test('full-speed splits can feed the lead cell twice with or without lightning',()=>{
+  for (const haste of [0,4]) for (const delay of [0,3,6,9,12,15,18,21,24,30,36,48,60,72]) {
+    const game=arena()
+    game.me.haste=haste
     game.split()
     const [rear,front]=game.me.cells
     for(let i=0;i<delay+54;i++) {
       if(i===delay || i===delay+12) assert.ok(game.eject())
       game.step(dt,1,0)
     }
-    assert.equal(front.mass,70,'both packets received after a '+delay+' frame delay')
+    assert.equal(front.mass,70,'both packets received after '+delay+' frames with haste='+haste)
     assert.equal(rear.mass,30)
     assert.equal(game.me.mass,100)
     assert.equal(game.food.length,0)

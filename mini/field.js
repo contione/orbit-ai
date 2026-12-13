@@ -6,8 +6,37 @@ const skillControls=[
   ['eject','吐出','Q','coral',139,90,32]
 ]
 
+function largestCell(a) {
+  let largest=a.cells[0]
+  for (const c of a.cells) if (c.mass>largest.mass) largest=c
+  return largest
+}
+
+function drawAim(p,shot,x,y,r,scale) {
+  const {ctx,mint}=p
+  const ready=shot.cell.mass>=32
+  const color=ready?mint:'#adbed2'
+  const ring=r+8, span=Math.min(.57,17*scale/ring)
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.rotate(Math.atan2(shot.dy,shot.dx))
+  ctx.beginPath()
+  ctx.arc(0,0,ring,-span,span)
+  p.path(null,'#08142688',5*scale)
+  p.path(null,color,2.6*scale)
+  ctx.translate(ring+6*scale,0)
+  ctx.scale(scale,scale)
+  ctx.beginPath()
+  ctx.moveTo(0,-6)
+  ctx.quadraticCurveTo(3,-5,7,0)
+  ctx.quadraticCurveTo(3,5,0,6)
+  p.path(null,'#08142690',5)
+  p.path(null,ready?'#e0fffc':color,2.8)
+  ctx.restore()
+}
+
 function drawField(p,s,platform) {
-  const {ctx,ink,white,mint,coral,muted,panel,box,button,image,ball,disk,line,text,token,glass}=p
+  const {ctx,white,mint,coral,muted,box,image,ball,disk,line,text,token}=p
   const {w,h,top,game:g}=s
   const {me,order}=g
   const t=platform.reduced?0:s.t
@@ -55,10 +84,14 @@ function drawField(p,s,platform) {
     }
   }
   worldMap.spikes(p,g,visible,zoom,platform.reduced)
-  const shooter=g.rearCell()
-  const aimUp=me.aimY<-.52
+  const ejectPlan=g.planEject(me,s.ejectMode||'aim')
+  const primary=largestCell(me)
+  const aimY=c=>ejectPlan.shots.find(shot=>shot.cell===c)?.dy || 0
+  const changedCount=camera.count!==me.cells.length
+  camera.count=me.cells.length
   for (let j=order.length-1;j>=0;j--) {
     const a=order[j]
+    const main=a===me?primary:largestCell(a)
     if(a.merge>0 && a.merge<1.3 && !platform.reduced) {
       for (const c of a.cells) {
         line([a.x,a.y,c.x,c.y],7,'#4fe8fb2a')
@@ -70,7 +103,7 @@ function drawField(p,s,platform) {
       if (a===me && !platform.reduced) {
         // Ease small changes only. Splits and merges need their new outline immediately.
         const prev=camera.radii.get(c)
-        if (prev && Math.abs(prev-r)<r*.25) r=prev+(r-prev)*ease
+        if (!changedCount && prev && Math.abs(prev-r)<r*.25) r=prev+(r-prev)*ease
         camera.radii.set(c,r)
       }
       if (!visible(c,r+45)) continue
@@ -88,11 +121,13 @@ function drawField(p,s,platform) {
       if (a.shield) disk(c.x,c.y,r+5/zoom,null,'#89bdff',1.8/zoom)
       else if (threat) disk(c.x,c.y,r+4/zoom,null,'#ff7658',2/zoom)
       else if (a===me) disk(c.x,c.y,r+4/zoom,null,mint,2/zoom)
-      if (j===0 && c===a.cells[0]) image('crown',c.x,c.y-r-9-(c===shooter && aimUp?26/zoom:0),27,20)
-      if(a.cells.length>1 && c!==a.cells[0]) continue
+      if (c===ejectPlan.receiver) disk(c.x,c.y,r+8/zoom,null,'#72ffcf',2.5/zoom)
+      if (c!==main) continue
+      const direction=a===me?aimY(c):0
+      if (j===0) image('crown',c.x,c.y-r-9-(direction<-.52?26/zoom:0),27,20)
       const label=a.name+(a===me?' (我)':'')
       const fs=compact?13:16
-      const ly=c.y+r+(fs+3+(c===shooter && me.aimY>.52?24:0))/zoom
+      const ly=c.y+r+(fs+3+(direction>.52?24:0))/zoom
       text(label,c.x,ly,fs/zoom,a===me?mint:white,146/zoom,'center',700,3/zoom)
       if (a.cells.length===1 || r*zoom>40) {
         const pop=compact?10:12
@@ -103,28 +138,23 @@ function drawField(p,s,platform) {
     }
   }
   ctx.restore()
-  // Keep the pointer legible at every zoom and anchored to the actual donor.
-  if (shooter) {
-    const r=camera.radii.get(shooter) || g.radius(shooter.mass)
-    ctx.save()
-    ctx.translate(cx+shooter.x*zoom,cy+shooter.y*zoom)
-    ctx.rotate(Math.atan2(me.aimY,me.aimX))
-    ctx.translate(r*zoom+10,0)
-    if (!compact) ctx.scale(1.2,1.2)
-    line([0,-9,19,0,0,9,4,0],3,ink,g.ejectSource()?mint:'#a8bad2')
-    line([3,-6,15,0,3,6],1.5,white)
-    ctx.restore()
+  // Show the real shot path for aim, feed, and mutual-feed inputs.
+  for (const shot of ejectPlan.shots) {
+    const cell=shot.cell
+    const r=camera.radii.get(cell) || g.radius(cell.mass)
+    if (ejectPlan.shots.length>2 && cell.mass<32) continue
+    drawAim(p,shot,cx+cell.x*zoom,cy+cell.y*zoom,r*zoom,ejectPlan.shots.length>2?.74:compact?1:1.17)
   }
   let lastX,lastY
   for(let i=g.feedback.length-1,shown=0;i>=0 && shown<2;i--) {
     const e=g.feedback[i]
-    const anchor=me.cells.includes(e.cell)?e.cell:me.cells[0]
+    const anchor=me.cells.includes(e.cell)?e.cell:primary
     if (!anchor) break
     const half=e.label.length<=10?52:92
     const x=Math.max(half,Math.min(w-half,cx+anchor.x*zoom))
-    const crown=me===order[0] && anchor===me.cells[0]
+    const crown=me===order[0] && anchor===primary
     let y=cy+(anchor.y-g.radius(anchor.mass))*zoom-(me.haste?69:27)-(crown?22:0)
-    if (anchor===shooter && aimUp) y-=26
+    if (aimY(anchor)<-.52) y-=26
     if (!platform.reduced) y-=(.75-e.life)*14
     if (shown && Math.abs(x-lastX)<150 && Math.abs(y-lastY)<22) y=lastY-22
     if (y<top+94 || y>h-15) continue
@@ -138,10 +168,10 @@ function drawField(p,s,platform) {
     const a=i===-1?me:order[i]
     if(i>=0 && a===me) continue
     if (!a.haste || !a.cells.length || !visible(a,0)) continue
-    const c=a.cells[0]
+    const c=largestCell(a)
     const margin=compact?116:158
     const x=Math.max(margin,Math.min(w-margin,cx+c.x*zoom))
-    const y=cy+(c.y-g.radius(c.mass))*zoom-(a===order[0]?54:33)-(c===shooter && aimUp?26:0)
+    const y=cy+(c.y-g.radius(c.mass))*zoom-(a===order[0]?54:33)-(a===me && aimY(c)<-.52?26:0)
     if (y<top+82 || y>h-30) continue
     if (a!==me) {
       if (y<top+119 || y>h-165) continue
@@ -159,38 +189,45 @@ function drawField(p,s,platform) {
     ctx.globalAlpha=1
   }
 
-  const y=top+(compact?36:49)
+  const hud=(x,y,w,h,r=15)=>box(x,y,w,h,r,'#091627e8',1,'#a7d4fb42')
+  const y=top+(compact?35:44)
   const sec=Math.ceil(g.time)
-  const clockW=compact?Math.min(144,w*.266):Math.min(w*.205,300)
-  glass(w/2,y,clockW,compact?48:70)
-  text(clock(Math.floor(sec/60))+':'+clock(sec%60),w/2,y-6,compact?20:34,sec<=10?coral:white)
-  const start=w/2-clockW*.4, end=w/2+clockW*.4
-  const barY=y+(compact?13:22)
-  line([start,barY,end,barY],compact?4:6,'#354963')
-  line([start,barY,start+(end-start)*g.time/g.duration,barY],compact?4:6,sec<=10?coral:mint)
+  const clockW=compact?Math.min(144,w*.273):198
+  hud(w/2,y,clockW,compact?46:56,17)
+  text(clock(Math.floor(sec/60))+':'+clock(sec%60),w/2,y-4,compact?20:28,sec<=10?coral:white)
+  const start=w/2-clockW*.35, end=w/2+clockW*.35
+  const barY=y+(compact?13:17)
+  line([start,barY,end,barY],3,'#354963')
+  line([start,barY,start+(end-start)*g.time/g.duration,barY],3,sec<=10?coral:mint)
   const pad=w<360?25:33
-  button('pause','暂停',w-pad,y,41,41,panel,'pause')
-  button('sound',s.soundLabel,w-pad-48,y,41,41,panel,s.soundIcon)
+  hud(w-pad-23,y,90,44,18)
+  line([w-pad-23,y-9,w-pad-23,y+9],1,'#a7d4fb46')
+  function control(id,label,x,symbol) {
+    p.hit(id,label,x,y,44,44)
+    p.icon(symbol,x,y,21,p.frame.hover===id?mint:white)
+  }
+  control('pause','暂停',w-pad,'pause')
+  control('sound',s.soundLabel,w-pad-46,s.soundIcon)
   const status=s.tip || (me.shield?'保护中 '+Math.ceil(me.shield)+'s':me.haste?'极速 '+Math.ceil(me.haste)+'s':'')
   if (compact) {
     const stat=Math.min(120,w*.31),sx=stat/2+10
-    glass(sx,y,stat,50)
-    token(sx-stat*.28,y-8,9)
+    hud(sx,y,stat,46)
+    token(sx-stat*.25,y-8,7)
     text(Math.round(me.mass),sx+10,y-9,17,white,stat*.56)
     text('第 '+g.rank+' / '+order.length+' 名',sx,y+11,12,muted,stat-9)
   } else {
     const brandW=w>1160?351:192
-    box(15+brandW/2,y,brandW,49,16,'#05142be6',1,'#46779c')
+    hud(15+brandW/2,y,brandW,48)
     image('orbit',106,y,177,37)
     if(w>1160) text('T O K E N   A R E N A',220,y,13,muted,153,'left')
-    const rail=top+94
+    const rail=top+84
     worldMap.radar(p,g,92,rail+70,68)
-    glass(98,rail+176,154,48)
+    hud(98,rail+176,154,44)
     token(41,rail+176,7)
     text(Math.round(me.mass),82,rail+175,21,white,59)
     text(clock(g.rank)+' / '+order.length,140,rail+175,13,muted,53)
     const x=w-143
-    glass(x,rail+111,248,222)
+    hud(x,rail+111,248,222,18)
     p.icon('trophy',x-94,rail+20,19,muted)
     text('实时排名',x-73,rail+20,15,white,120,'left')
     text('TOKEN',x+102,rail+20,12,muted,66,'right')
@@ -198,8 +235,8 @@ function drawField(p,s,platform) {
     for(let i=0;i<Math.min(5,order.length);i++) {
       const a=order[i]
       const py=rail+59+i*35
-      if (a===me) glass(x,py,230,32,mint,true,10)
-      text(clock(i+1),x-95,py,14,muted)
+      if (a===me) box(x,py,230,32,10,'#52fff221',0)
+      text(clock(i+1),x-95,py,14,i===0?'#ffd880':muted)
       ball(a.skin,x-63,py,12)
       text(a===me?'我':a.name,x-38,py,14,white,82,'left')
       token(x+56,py,6)
@@ -209,22 +246,25 @@ function drawField(p,s,platform) {
   if (compact && h-top>570) worldMap.radar(p,g,49,top+115,35)
   if (status) {
     const warn=Boolean(s.tip)
-    const sy=compact?top+82:top+109
-    box(w/2,sy,warn?184:108,28,12,ink,1,warn?coral:'#5ff9b5')
-    text(status,w/2,sy,14,warn?coral:'#89ffbd',175)
+    const sy=y+(compact?43:49)
+    const tint=warn?coral:'#88f9d0'
+    const sw=warn?Math.min(184,w*.56):102
+    box(w/2,sy,sw,26,13,'#091627ed',1,tint+'50')
+    text(status,w/2,sy,13,tint,sw-12)
   }
-  drawSkills(p,s,platform)
+  drawSkills(p,s,platform,ejectPlan)
 }
 
-function drawSkills(p,s,platform) {
+function drawSkills(p,s,platform,ejectPlan) {
   const {w,h,game:g}=s
   const {me}=g
   const {line,disk,white}=p
+  const canEject=ejectPlan.shots.some(shot=>shot.cell.mass>=32)
   const scale=Math.min(w/360,h/360,platform.touch?1:1.22)
   for(const [id,label,key,colorName,dx,dy,radius] of skillControls) {
     const color=p[colorName]
     const cool=id==='eject'?me.ejectWait/g.ejectInterval:0
-    const locked=id==='split'?me.cells.length>=g.maxCells || !me.cells.some(c=>c.mass>=g.splitThreshold):!g.ejectSource()
+    const locked=id==='split'?me.cells.length>=g.maxCells || !me.cells.some(c=>c.mass>=g.splitThreshold):!canEject
     const x=w-dx*scale,y=h-dy*scale,r=radius*scale
     const held=id==='eject' && s.ejectPointer!==null
     const active=p.frame.hover===id || held
@@ -239,12 +279,14 @@ function drawSkills(p,s,platform) {
   }
   if (platform.touch) {
     const {x,y,dx,dy}=s.stick || {x:70,y:h-82,dx:0,dy:0}
-    disk(x,y,48,'#0e203bae','#7595b9',1.5)
+    disk(x,y,48,'#091627ad','#c4e5ff60',1.5)
     for (const sign of [-1,1]) {
-      line([x+35*sign,y-5,x+40*sign,y,x+35*sign,y+5],2,'#bad9ff92')
-      line([x-5,y+35*sign,x,y+40*sign,x+5,y+35*sign],2,'#bad9ff92')
+      line([x+36*sign,y,x+41*sign,y],2,'#bad9ff92')
+      line([x,y+36*sign,x,y+41*sign],2,'#bad9ff92')
     }
-    disk(x+dx*30,y+dy*30,20,'#6486a8da',white,1.6)
+    const tint=s.stick?p.mint:'#c2deff'
+    disk(x+dx*30,y+dy*30,19,'#203950ed',tint,1.6)
+    disk(x+dx*30,y+dy*30,12,tint+'30',null)
   }
 }
 if (typeof module !== 'undefined') module.exports = drawField

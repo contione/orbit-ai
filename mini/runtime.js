@@ -22,6 +22,13 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     const dy=pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp')
     return dx||dy?{dx,dy}:s.stick||idle
   }
+  function ejectMode() {
+    if (s.game.me.cells.length<2) return 'aim'
+    const {dx,dy}=movement()
+    const strength=Math.hypot(dx,dy)
+    if (keys.has('KeyF') || !strength) return 'center'
+    return strength<.65?'feed':'aim'
+  }
   function save() {
     try {platform.save(JSON.stringify({id:s.skin.id,name:s.name,sound:s.sound,music:s.music,scores:s.scores,map:s.map}))} catch {}
   }
@@ -87,7 +94,10 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     s.soundLabel=s.audible?'关闭音效':audioStatus==='blocked'?'重试播放':'开启音效'
     s.soundIcon=s.audible?'sound':s.sound && audioStatus==='pending'?'listen':'muted'
     s.fullLabel=platform.fullLabel?.()
-    if (s.game) field(p,s,platform)
+    if (s.game) {
+      s.ejectMode=ejectMode()
+      field(p,s,platform)
+    }
     else lobby(p,s,platform)
     if (s.screen!=='play' && s.screen!=='lobby') panel(p,s,buttons)
     if (platform.controls) platform.controls(buttons,s)
@@ -176,7 +186,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       const {dx,dy}=movement()
       s.game.steer(dx,dy)
       if (cmd==='eject' && s.game.me.ejectWait) return
-      if (!s.game[cmd]()) {
+      if (!(cmd==='split'?s.game.split():s.game.eject(s.game.me,ejectMode()))) {
         s.tip=cmd==='eject'?ejectHint():s.game.me.cells.length>=s.game.maxCells?
           '分身已达上限':'单球需要 '+s.game.splitThreshold+' Token'
         tipEnd=s.t+1
@@ -188,6 +198,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     if(s.screen!=='play'||cmd==='start'||cmd==='resume') render()
   }
   function ejectHint() {
+    if (ejectMode()!=='aim') return '出球分身需要 32 Token'
     return s.game.me.cells.length>1?'后球需要 32 Token':'单球需要 32 Token'
   }
   function tick(dt) {
@@ -201,12 +212,13 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       const input=movement()
       while (lag>=1/60) {
         g.step(1/60,input.dx,input.dy)
-        if ((keys.has('KeyQ') || s.ejectPointer!==null) && !g.end && !g.me.ejectWait) {
-          if (g.eject()) chime('eject')
+        if ((keys.has('KeyQ') || keys.has('KeyF') || s.ejectPointer!==null) && !g.end && !g.me.ejectWait) {
+          if (g.eject(g.me,ejectMode())) chime('eject')
           else {
             s.tip=ejectHint()
             tipEnd=s.t+1
             keys.delete('KeyQ')
+            keys.delete('KeyF')
             s.ejectPointer=null
           }
         }
@@ -247,7 +259,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       if (code==='ArrowLeft'||code==='ArrowRight') act(code==='ArrowLeft'?'previous':'next')
     } else if (s.screen==='play') {
       if (code==='KeyE') act('split')
-      else if (code==='KeyQ') {keys.add(code);act('eject')}
+      else if (code==='KeyQ' || code==='KeyF') {keys.add(code);act('eject')}
       else if (/^(Key[WASD]|Arrow)/.test(code)) {keys.add(code);s.stick=null}
     }
   }
@@ -275,7 +287,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     const vx=x-a.x,vy=y-a.y
     const length=Math.hypot(vx,vy)
     const deadzone=id==='mouse'?3:6
-    const radius=id==='mouse'?100:34
+    const radius=id==='mouse'?76:30
     if (length<=deadzone) {a.dx=a.dy=0;return}
     const magnitude=Math.min(1,(length-deadzone)/(radius-deadzone))
     a.dx=vx/length*magnitude

@@ -94,7 +94,7 @@ function createArena(skins, name, random = Math.random) {
   const splitThreshold=80
   const game = {
     pilots, food, size, radius, feedback, step, split, eject, maxCells, splitThreshold,
-    ejectInterval, rearCell, ejectSource, steer:(dx,dy)=>steer(me,dx,dy),
+    ejectInterval, rearCell, ejectSource, planEject, steer:(dx,dy)=>steer(me,dx,dy),
     spikes,effects,spikeThreshold,
     collected:0, spent:0, stolen:0,
     duration, time: duration, kills: 0, peak: 100, rank: 1, end: '', order: []
@@ -176,27 +176,59 @@ function createArena(skins, name, random = Math.random) {
   function pickupLocked(f,p,c) {
     return f.owner===p && f.age<.8 && (!f.source || f.source===c)
   }
-  function eject(p=me) {
+  // Preview and fire use the same snapshot. Never retarget halfway through a volley.
+  function planEject(p=me,mode='aim') {
+    const shots=[]
+    if (mode==='aim' || p.cells.length<2) {
+      const cell=rearCell(p)
+      if (cell) shots.push({cell,dx:p.aimX,dy:p.aimY})
+      return {mode:'aim',shots}
+    }
+    let receiver, best=-Infinity
+    if (mode==='feed') {
+      for (const c of p.cells) {
+        const score=(c.x-p.x)*p.aimX+(c.y-p.y)*p.aimY
+        if (score>best) {best=score;receiver=c}
+      }
+    }
+    const target=receiver || p
+    for (const cell of p.cells) {
+      if (cell===receiver) continue
+      const dx=target.x-cell.x,dy=target.y-cell.y,len=Math.hypot(dx,dy)
+      if (len<1 || (!receiver && p.cells.length>2 && len<radius(cell.mass))) continue
+      shots.push({cell,dx:dx/len,dy:dy/len})
+    }
+    return {mode,shots,receiver}
+  }
+  function eject(p=me,mode='aim') {
     if (p.ejectWait>0 || game.end || !p.cells.length) return false
-    const c=ejectSource(p)
-    if (!c) return false
+    const {shots}=planEject(p,mode)
+    let fired=false
+    for (const {cell,dx,dy} of shots) {
+      if (cell.mass<32) continue
+      shoot(p,cell,dx,dy)
+      fired=true
+    }
+    if (!fired) return false
+    p.ejectWait=ejectInterval
+    center(p)
+    return true
+  }
+  function shoot(p,c,dx,dy) {
     c.mass-=10
     const offset=radius(c.mass)+16
     food.push({kind:'packet',owner:p,source:c,age:0,
-      x:clamp(c.x+p.aimX*offset,12), y:clamp(c.y+p.aimY*offset,12),
-      vx:p.aimX*ejectSpeed,vy:p.aimY*ejectSpeed})
+      x:clamp(c.x+dx*offset,12), y:clamp(c.y+dy*offset,12),
+      vx:dx*ejectSpeed,vy:dy*ejectSpeed})
     indexFood(food[food.length-1],food.length-1)
     // Successive ejections should barely slow a moving cell.
     const recoil=48*Math.min(1,Math.sqrt(100/c.mass))
-    c.vx-=p.aimX*recoil
-    c.vy-=p.aimY*recoil
-    p.ejectWait=ejectInterval
-    center(p)
+    c.vx-=dx*recoil
+    c.vy-=dy*recoil
     if (p===me) {
       game.spent+=10
       emit(c,'−10 Token','eject')
     }
-    return true
   }
 
   function split(p=me) {
@@ -364,13 +396,19 @@ function createArena(skins, name, random = Math.random) {
     center(p)
   }
 
-  const cellPull=p=>p.cells.length===1?0:p.merge<1?5:.7
+  // Let cells travel together, then gradually close the gap before merging.
+  function cellPull(p) {
+    if (p.cells.length===1) return 0
+    const t=Math.max(0,1-p.merge/1.5)
+    return .42+3.58*t*t*(3-2*t)
+  }
   const timers=['shield','merge','haste','ejectWait','spikeGuard']
   function move(p,dt,drag) {
     for (const k of timers) p[k]=Math.max(0,p[k]-dt)
     if (p.ejectWait<1e-8) p.ejectWait=0
     if (p.bot && (p.think-=dt)<=0) plan(p)
-    const speed = (p.bot ? 140 : 205)*Math.pow(100/p.mass,.19)*(p.haste ? 1.45 : 1)
+    const base=p.bot?140*Math.pow(100/p.mass,.19):Math.max(165,270*Math.pow(100/p.mass,.115))
+    const speed=base*(p.haste?1.45:1)
     const pull=cellPull(p)
     for (const c of p.cells) {
       const r = radius(c.mass)
@@ -459,7 +497,7 @@ function createArena(skins, name, random = Math.random) {
       if ((feedback[i].life-=dt)<=0) feedback.splice(i,1)
     }
     steer(me,dx,dy)
-    const packetDrag=Math.exp(-4.4*dt)
+    const packetDrag=Math.exp(-3.8*dt)
     for (let i=food.length-1;i>=0;i--) {
       const f=food[i]
       if (!f.owner) break // ejected packets are appended after permanent tokens

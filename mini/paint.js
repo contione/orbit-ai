@@ -334,17 +334,22 @@ function createPaint(ctx, platform, buttons) {
   }
   function paintSkill(id,x,y,r,tint,active,locked) {
     ctx.save()
-    ctx.shadowBlur=active?21:9
-    ctx.shadowColor=tint+'96'
-    disk(x,y,r,'#111921eb',tint,r*(active ? .074 : .05))
+    ctx.shadowBlur=active?18:10
+    ctx.shadowColor=locked?'#82959c55':tint+(active?'bb':'75')
+    disk(x,y,r*.99,'#080f20',locked?'#82959c':tint,r*(active?.085:.065))
+    ctx.shadowBlur=0
+    const surface=ctx.createLinearGradient(x,y-r*.86,x,y+r*.86)
+    surface.addColorStop(0,locked?'#253044':'#283450')
+    surface.addColorStop(.5,locked?'#151f33':tint+(active?'38':'24'))
+    surface.addColorStop(1,locked?'#101a2b':tint+(active?'42':'30'))
+    disk(x,y,r*.86,surface,'#ffffff20',r*.025)
+    ctx.beginPath()
+    ctx.arc(x,y,r*.72,Math.PI*1.13,Math.PI*1.87)
+    ctx.strokeStyle=locked?'#ffffff18':'#ffffff55'
+    ctx.lineWidth=r*.045
+    ctx.stroke()
+    icon(id,x,y,r*(active?1.21:1.08),locked?muted:active?white:tint)
     ctx.restore()
-    const surface=ctx.createLinearGradient(x,y-r,x,y+r)
-    surface.addColorStop(0,tint+'9e')
-    surface.addColorStop(.28,tint+'36')
-    surface.addColorStop(.78,tint+'12')
-    surface.addColorStop(1,tint+'73')
-    disk(x,y,r*.975,surface,null)
-    icon(id,x,y,r*(active?1.21:1.08),locked?muted:tint)
   }
   return {ctx,ink,white,mint,violet,coral,muted,border,panel,frame,sky,glass,layer,path,line,disk,box,button,hit,text,icon,image,ball,token,modelTag,skillFace,thorn,get version(){return version}}
 }

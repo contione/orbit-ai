@@ -15,6 +15,13 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
   let density=1,ceiling=1,slowFrames=0,normalFrames=0,skipSamples=0
   let paintedVersion=-1,paintedHover='',paintedSound
   const keys=new Set()
+  const pressed=(a,b)=>Number(keys.has(a)||keys.has(b))
+  const idle={dx:0,dy:0}
+  function movement() {
+    const dx=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')
+    const dy=pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp')
+    return dx||dy?{dx,dy}:s.stick||idle
+  }
   function save() {
     try {platform.save(JSON.stringify({id:s.skin.id,name:s.name,sound:s.sound,music:s.music,scores:s.scores,map:s.map}))} catch {}
   }
@@ -163,17 +170,25 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     else if (cmd==='clear') {s.query='';s.page=0;platform.edit('',32)}
     else if (cmd==='reset') {s.query='';s.group=0;s.page=0}
     else if (cmd==='resume') {go('play');if (s.sound) platform.effects?.unlock?.();soundtrack()}
-    else if (cmd==='dash'||cmd==='split'||cmd==='eject') {
+    else if (cmd==='split'||cmd==='eject') {
       if (s.screen!=='play') return
+      // A turn and a skill can arrive between consecutive simulation steps.
+      const {dx,dy}=movement()
+      s.game.steer(dx,dy)
+      if (cmd==='eject' && s.game.me.ejectWait) return
       if (!s.game[cmd]()) {
-        s.tip=cmd==='dash'?'加速冷却中':cmd==='eject'?(s.game.me.ejectWait?'吐出冷却中':'单球需要 32 Token'):s.game.me.merge?'等待合体':'需要 80 Token'
+        s.tip=cmd==='eject'?ejectHint():s.game.me.cells.length>=s.game.maxCells?
+          '分身已达上限':'单球需要 '+s.game.splitThreshold+' Token'
         tipEnd=s.t+1
         return
       }
     } else if (['pause','help','scores'].includes(cmd)) go(cmd)
-    if(cmd!=='start' && cmd!=='pause' && cmd!=='resume') chime(cmd==='eject'?'eject':cmd==='dash'?'burst':cmd==='split'?'split':'tap')
+    if(cmd!=='start' && cmd!=='pause' && cmd!=='resume') chime(cmd==='eject'||cmd==='split'?cmd:'tap')
     // Skill inputs change physics immediately. Paint them on the next frame.
     if(s.screen!=='play'||cmd==='start'||cmd==='resume') render()
+  }
+  function ejectHint() {
+    return s.game.me.cells.length>1?'后球需要 32 Token':'单球需要 32 Token'
   }
   function tick(dt) {
     dt=Math.min(.12,Math.max(0,dt))
@@ -183,16 +198,13 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       const g=s.game
       tune(dt)
       lag+=dt
-      const pressed=(a,b)=>Number(keys.has(a)||keys.has(b))
-      const dx=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')
-      const dy=pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp')
-      const input=dx||dy?{dx,dy}:s.stick||{dx:0,dy:0}
+      const input=movement()
       while (lag>=1/60) {
         g.step(1/60,input.dx,input.dy)
         if ((keys.has('KeyQ') || s.ejectPointer!==null) && !g.end && !g.me.ejectWait) {
           if (g.eject()) chime('eject')
           else {
-            s.tip='单球需要 32 Token'
+            s.tip=ejectHint()
             tipEnd=s.t+1
             keys.delete('KeyQ')
             s.ejectPointer=null
@@ -234,8 +246,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     } else if(s.screen==='gallery' && s.pages>1) {
       if (code==='ArrowLeft'||code==='ArrowRight') act(code==='ArrowLeft'?'previous':'next')
     } else if (s.screen==='play') {
-      if (code==='Space') act('dash')
-      else if (code==='KeyE') act('split')
+      if (code==='KeyE') act('split')
       else if (code==='KeyQ') {keys.add(code);act('eject')}
       else if (/^(Key[WASD]|Arrow)/.test(code)) {keys.add(code);s.stick=null}
     }
@@ -257,13 +268,23 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     if (s.screen!=='play') return
     if (id==='mouse') {
       if (target) return
-      s.stick={id,x:s.camera?.x??s.w/2,y:s.camera?.y??(s.h+s.top)/2}
-    } else if (type==='down' && !s.stick) s.stick={id,x,y}
+      s.stick={id,x:s.camera?.x??s.w/2,y:s.camera?.y??(s.h+s.top)/2,dx:0,dy:0}
+    } else if (type==='down' && !s.stick) s.stick={id,x,y,dx:0,dy:0}
     const a=s.stick
     if (!a || a.id!==id) return
     const vx=x-a.x,vy=y-a.y
-    const d=Math.max(id==='mouse'?100:34,Math.hypot(vx,vy))
-    a.dx=vx/d;a.dy=vy/d
+    const length=Math.hypot(vx,vy)
+    const deadzone=id==='mouse'?3:6
+    const radius=id==='mouse'?100:34
+    if (length<=deadzone) {a.dx=a.dy=0;return}
+    const magnitude=Math.min(1,(length-deadzone)/(radius-deadzone))
+    a.dx=vx/length*magnitude
+    a.dy=vy/length*magnitude
+    // Let the touch origin follow long swipes so a short pullback can turn.
+    if (id!=='mouse' && length>radius) {
+      a.x=x-a.dx*radius
+      a.y=y-a.dy*radius
+    }
   }
   function rename(value) {
     if (s.screen==='gallery') {

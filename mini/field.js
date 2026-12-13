@@ -2,9 +2,8 @@ const worldMap=typeof module!=='undefined'?require('./scenery'):{scenery,radar,s
 const tagXs=[],tagYs=[]
 const clock=n=>('0'+n).slice(-2)
 const skillControls=[
-  ['dash','加速','Space','mint',53,61,36],
-  ['split','分裂','E','violet',128,86,29],
-  ['eject','吐出','Q','coral',55,141,29]
+  ['split','分裂','E','violet',55,63,38],
+  ['eject','吐出','Q','coral',139,90,32]
 ]
 
 function drawField(p,s,platform) {
@@ -14,9 +13,11 @@ function drawField(p,s,platform) {
   const t=platform.reduced?0:s.t
   const compact=w<920 || h-top<610
   const target=Math.min(1.65,Math.max(.74,Math.min(w/840,(h-top)/550)))*Math.pow(100/Math.max(100,me.mass),.24)
-  if(s.camera?.game!==g || w!==s.camera.w || h!==s.camera.h) s.camera={game:g,w,h,zoom:target,time:g.time}
+  if(s.camera?.game!==g || w!==s.camera.w || h!==s.camera.h) s.camera={game:g,w,h,zoom:target,time:g.time,radii:new WeakMap()}
   const camera=s.camera
-  camera.zoom+=(target-camera.zoom)*(platform.reduced?1:1-Math.exp(-6*(camera.time-g.time)))
+  const elapsed=camera.time-g.time
+  const ease=platform.reduced?1:1-Math.exp(-22*elapsed)
+  camera.zoom+=(target-camera.zoom)*(platform.reduced?1:1-Math.exp(-6*elapsed))
   camera.time=g.time
   const zoom=camera.zoom
   // Ease the camera towards the playable area near walls. Keep the pilot
@@ -45,11 +46,12 @@ function drawField(p,s,platform) {
     if(!visible(f,27)) continue
     if (f.kind==='token') token(f.x,f.y,tokenSize*(.88+(i%4)*.075),s.map==='grid'?'gem':f.kind,f.color)
     else {
-      if (f.owner && f.age<.6) {
-        line([f.x-f.vx*.13,f.y-f.vy*.13,f.x,f.y],11,'#ff876145')
-        line([f.x-f.vx*.105,f.y-f.vy*.105,f.x,f.y],3,coral)
+      if (f.owner && f.age<.45 && !platform.reduced) {
+        const tail=Math.min(.055,f.age)
+        line([f.x-f.vx*tail,f.y-f.vy*tail,f.x,f.y],10,'#ff876167')
+        line([f.x-f.vx*tail*.8,f.y-f.vy*tail*.8,f.x,f.y],3,coral)
       }
-      token(f.x,f.y+tokenWave,Math.max(16,11/zoom),f.kind)
+      token(f.x,f.owner?f.y:f.y+tokenWave,Math.max(16,11/zoom),f.kind)
     }
   }
   worldMap.spikes(p,g,visible,zoom,platform.reduced)
@@ -62,21 +64,28 @@ function drawField(p,s,platform) {
       }
     }
     for (const c of a.cells) {
-      const r=g.radius(c.mass)
+      let r=g.radius(c.mass)
+      if (a===me && !platform.reduced) {
+        // Ease small changes only. Splits and merges need their new outline immediately.
+        const prev=camera.radii.get(c)
+        if (prev && Math.abs(prev-r)<r*.25) r=prev+(r-prev)*ease
+        camera.radii.set(c,r)
+      }
       if (!visible(c,r+45)) continue
-      if (a.boost || a.haste) {
+      if (a.haste) {
         ctx.save()
         ctx.translate(c.x,c.y)
         ctx.rotate(Math.atan2(a.aimY,a.aimX))
-        const length=r*(a.boost?4.7:2.9)
+        const length=r*2.9
         image('trail',-length*.52,0,length,r*2.22)
         ctx.restore()
       }
       const threat=a!==me && !a.shield && me.cells.some(cell=>cell.mass*1.2<=c.mass)
       disk(c.x,c.y+r*.16,r*1.04,'#03081e70',null)
-      if (a.shield) disk(c.x,c.y,r+5,null,'#6cabffe0',1.4/zoom)
-      else if (threat) disk(c.x,c.y,r+4,null,'#ff7658',2/zoom)
-      ball(a.skin,c.x,c.y,r,a===me?'mint':threat?'rose':a.skin.id.length%2?'blue':'violet')
+      ball(a.skin,c.x,c.y,r)
+      if (a.shield) disk(c.x,c.y,r+5/zoom,null,'#89bdff',1.8/zoom)
+      else if (threat) disk(c.x,c.y,r+4/zoom,null,'#ff7658',2/zoom)
+      else if (a===me) disk(c.x,c.y,r+4/zoom,null,mint,2/zoom)
       if (j===0 && c===a.cells[0]) image('crown',c.x,c.y-r-9,27,20)
       if(a.cells.length>1 && c!==a.cells[0]) continue
       const label=a.name+(a===me?' (我)':'')
@@ -92,24 +101,28 @@ function drawField(p,s,platform) {
     }
   }
   ctx.restore()
-  const anchor=me.cells[0]
-  if (anchor) {
-    const center=Math.max(92,Math.min(w-92,cx+anchor.x*zoom))
-    const baseline=cy+(anchor.y-g.radius(anchor.mass))*zoom-(me.burstLabel?69:27)-(me===order[0]?22:0)
-    for(let index=0;index<2 && index<g.feedback.length;index++) {
-      const e=g.feedback[g.feedback.length-1-index]
-      const py=baseline-index*22-(.75-e.life)*14
-      if (py<top+94) continue
-      ctx.globalAlpha=Math.min(e.life*2.6,1)
-      text(e.label,center,py,compact?14:17,e.kind==='eject'?coral:mint,185,'center',700,4)
-    }
-    ctx.globalAlpha=1
+  let lastX,lastY
+  for(let i=g.feedback.length-1,shown=0;i>=0 && shown<2;i--) {
+    const e=g.feedback[i]
+    const anchor=me.cells.includes(e.cell)?e.cell:me.cells[0]
+    if (!anchor) break
+    const half=e.label.length<=10?52:92
+    const x=Math.max(half,Math.min(w-half,cx+anchor.x*zoom))
+    const crown=me===order[0] && anchor===me.cells[0]
+    let y=cy+(anchor.y-g.radius(anchor.mass))*zoom-(me.haste?69:27)-(crown?22:0)
+    if (!platform.reduced) y-=(.75-e.life)*14
+    if (shown && Math.abs(x-lastX)<150 && Math.abs(y-lastY)<22) y=lastY-22
+    if (y<top+94 || y>h-15) continue
+    ctx.globalAlpha=Math.min(e.life*2.6,1)
+    text(e.label,x,y,compact?14:17,e.kind==='eject'?coral:mint,185,'center',700,4)
+    lastX=x; lastY=y; shown++
   }
+  ctx.globalAlpha=1
   let tagCount=0
   for (let i=-1;i<order.length;i++) {
     const a=i===-1?me:order[i]
     if(i>=0 && a===me) continue
-    if (!a.burstLabel || !a.cells.length || !visible(a,0)) continue
+    if (!a.haste || !a.cells.length || !visible(a,0)) continue
     const c=a.cells[0]
     const margin=compact?116:158
     const x=Math.max(margin,Math.min(w-margin,cx+c.x*zoom))
@@ -126,8 +139,8 @@ function drawField(p,s,platform) {
       if(overlaps) continue
     }
     tagXs[tagCount]=x;tagYs[tagCount++]=y
-    ctx.globalAlpha=Math.min(1,a.burstLabel*4)
-    p.modelTag(a.skin,x,y,compact?24:32,a.haste?a.haste/4:a.boost/.6)
+    ctx.globalAlpha=Math.min(1,a.haste*4)
+    p.modelTag(a.skin,x,y,compact?24:32,a.haste/4)
     ctx.globalAlpha=1
   }
 
@@ -195,11 +208,11 @@ function drawSkills(p,s,platform) {
   const scale=Math.min(w/360,h/360,platform.touch?1:1.22)
   for(const [id,label,key,colorName,dx,dy,radius] of skillControls) {
     const color=p[colorName]
-    const cool=id==='dash'?me.cooldown/4:id==='split'?me.merge/me.mergeTime:me.ejectWait/.32
-    const locked=id==='split'?me.mass<80:id==='eject'?!me.cells.some(c=>c.mass>=32):false
+    const cool=id==='eject'?me.ejectWait/g.ejectInterval:0
+    const locked=id==='split'?me.cells.length>=g.maxCells || !me.cells.some(c=>c.mass>=g.splitThreshold):!g.ejectSource()
     const x=w-dx*scale,y=h-dy*scale,r=radius*scale
     const held=id==='eject' && s.ejectPointer!==null
-    const active=p.frame.hover===id || held || (id==='dash' && me.boost>0)
+    const active=p.frame.hover===id || held
     p.hit(id,label+(platform.touch?'':' '+key),x,y,r*2,r*2)
     const ctx=p.ctx
     p.skillFace(id,x,y,r,color,active,locked)

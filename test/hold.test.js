@@ -41,19 +41,19 @@ function pressEject(runtime,id=2) {
   runtime.pointer('down',id,540,700)
 }
 
-test('touch press ejects immediately, repeats every 320ms and stops on release',()=>{
+test('touch press ejects immediately, repeats every 200ms and stops on release',()=>{
   const {runtime,game}=makeRuntime()
 
   pressEject(runtime)
   assert.equal(game.spent,10,'the first packet is emitted on pointer down')
 
-  advance(runtime,.28)
+  advance(runtime,.16)
   assert.equal(game.spent,10,'the hold waits for the repeat interval')
 
-  advance(runtime,.08)
-  assert.equal(game.spent,20,'a held button emits after 320ms')
+  advance(runtime,.04)
+  assert.equal(game.spent,20,'a held button emits after 200ms')
 
-  advance(runtime,.32)
+  advance(runtime,.2)
   assert.equal(game.spent,30,'a held button continues at the repeat interval')
 
   runtime.pointer('up',2,540,700)

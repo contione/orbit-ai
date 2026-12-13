@@ -31,10 +31,11 @@ function drawPanel(p,s,buttons) {
       list.slice(s.page*16,s.page*16+16).forEach((a,i)=>{
         const x=-183+i%4*122, y=253+Math.floor(i/4)*105
         const id='select:'+a.id
-        if(a===skin || p.frame.hover===id) box(x,y+14,115,97,16,a===skin?'#104458':'#232e52',0)
+        const selected=a===skin
+        if(selected || p.frame.hover===id) box(x,y+14,115,97,16,selected?'#10324a':'#232e52',selected?1.8:1,selected?mint:border)
         ball(a,x,y,30)
         const shortName=a.id==='githubcopilot'?'Copilot':a.id==='deepmind'?'DeepMind':a.name
-        text(shortName,x,y+45,17,white,111)
+        text(shortName,x,y+45,17,selected?mint:white,109)
         hit(id,a.name,x,y+13,115,97)
       })
       if (!list.length) {
@@ -53,17 +54,18 @@ function drawPanel(p,s,buttons) {
         ['胜负','十分钟内争夺 Token 榜首，被吞噬即出局。'],
         ['移动','拖动摇杆，或用鼠标、WASD、方向键。'],
         ['吞噬','吸入 Token 成长，高出对方 20% 可吞噬。'],
-        ['吐出','单球满 32 后按 Q 吐出 10，长按可连吐。','eject'],
-        ['加速','按空格冲刺，截获对手吐出的包可重置。','dash'],
-        ['分裂','满 80 Token 按 E 分裂，6 秒自动合体。','split'],
+        ['吐出','后球满 32，按 Q 吐出 10，长按连吐。','eject'],
+        ['喂球','对准前球吐出，接住才长大，途中可被截。'],
+        ['分裂','单球满 80 按 E，可连分，最多 16 个。','split'],
+        ['合体','最后一次主动分裂 6 秒后自动合体。'],
         ['刺球','单球满 150 撞刺分成 4 份，8 秒合体。','spike']
       ]
       tips.forEach(([label,str,symbol],i)=>{
-        const y=96+i*44
+        const y=92+i*39
         box(-147,y,61,32,10,i%2?'#352869':'#104458',1,i%2?violet:mint)
         text(label,-147,y,15)
         if(symbol==='spike') image('spike',-96,y,29)
-        else if(symbol) p.icon(symbol,-96,y,22,symbol==='dash'?mint:symbol==='split'?violet:p.coral)
+        else if(symbol) p.icon(symbol,-96,y,22,symbol==='split'?violet:p.coral)
         text(str,symbol?-77:-103,y,15,white,symbol?256:285,'left',600)
       })
       p.token(-159,416,13,s.map==='grid'?'gem':'token');text('+2',-120,416,16)

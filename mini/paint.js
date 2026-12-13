@@ -112,10 +112,6 @@ function createPaint(ctx, platform, buttons) {
         disk(-2,-2,6.8,null,ink,2.4)
         stroke([3,3,10,10])
         break
-      case 'dash':
-        line([-9,-7,-2,0,-9,7],3.5,ink)
-        line([0,-7,7,0,0,7],3.5,ink)
-        break
       case 'split':
         disk(-4,3,6.4,'#975bfa88',ink,1.5)
         disk(4,-3,6.4,'#c896ff88',ink,1.5)
@@ -217,12 +213,44 @@ function createPaint(ctx, platform, buttons) {
       ctx.restore()
     }
   }
-  function ball(skin,x,y,r,style) {
+  // Keep the mark separate from the glass so loading and highlights never tint it.
+  function sphere(x,y,r,color) {
+    if (!ctx.createRadialGradient) return disk(x,y,r*.96,white,color,r*.08)
+    const light=ctx.createRadialGradient(x-r*.18,y-r*.27,0,x,y,r)
+    light.addColorStop(0,'#ffffff')
+    light.addColorStop(.53,'#ffffff')
+    light.addColorStop(.78,'#f3f6ff')
+    light.addColorStop(.93,'#bccae6')
+    light.addColorStop(1,'#ffffff')
+    disk(x,y,r,light,null)
+    const rim=ctx.createRadialGradient(x,y,0,x,y,r)
+    rim.addColorStop(.58,color+'00')
+    rim.addColorStop(.78,color+'18')
+    rim.addColorStop(.89,color+'69')
+    rim.addColorStop(.955,color+'eb')
+    rim.addColorStop(1,color+'65')
+    disk(x,y,r*.993,rim,'#ffffffd9',r*.014)
+    ctx.beginPath()
+    ctx.arc(x,y,r*.91,3.66,4.48)
+    path(null,'#ffffffd9',r*.043)
+    ctx.beginPath()
+    ctx.arc(x,y,r*.94,.67,1.37)
+    path(null,'#ffffff9c',r*.018)
+  }
+  const logoScale={claude:1.52,microsoft:1.17,ai21:1.66,langgraph:1.64,siliconcloud:1.64}
+  function ball(skin,x,y,r) {
     if (!skin) return
-    const variant=style || (skin.group==='Agent'?'violet':skin.group==='国内'?'blue':'rose')
-    if (r<17) disk(x,y,r,white,null)
-    else if (!image('glass-'+variant,x,y,r*2.53)) disk(x,y,r,white,mint,1)
-    if (!image('icons/'+skin.id,x,y,r*(r<17?1.63:1.25))) {
+    const color=skin.color || mint
+    if (r<17) disk(x,y,r*.96,white,color,r*.08)
+    else {
+      const shell=sprite('sphere:'+color,224,()=>sphere(0,0,110,color))
+      if (shell) {
+        const d=r*224/110
+        ctx.drawImage(shell,x-d/2,y-d/2,d,d)
+      } else sphere(x,y,r,color)
+    }
+    const scale=logoScale[skin.id] || (r<17?1.58:1.43)
+    if (!image('icons/'+skin.id,x,y,r*scale)) {
       text(skin.name.slice(0,1),x,y,r*.72,ink,r)
     }
   }
@@ -263,7 +291,15 @@ function createPaint(ctx, platform, buttons) {
       disk(x-r*.29,y-r*.34,r*.29,white,null)
       return
     }
-    const fill=kind==='packet'?coral:kind==='gold'?'#ffcf53':kind==='bolt'?violet:palette[i%4]
+    if (kind==='packet') {
+      disk(x,y,r*1.22,'#ff78442b',null)
+      disk(x,y,r,coral,'#ffe6c0',r*.08)
+      disk(x,y-r*.13,r*.82,'#ffa34b',null)
+      disk(x-r*.36,y-r*.56,r*.15,white,null)
+      text('10',x,y+r*.08,r*.95,ink,r*1.45,'center',800)
+      return
+    }
+    const fill=kind==='gold'?'#ffcf53':kind==='bolt'?violet:palette[i%4]
     ctx.save()
     ctx.translate(x,y);ctx.scale(r/10,r/10)
     disk(0,0,18,fill+'10',null)
@@ -273,7 +309,7 @@ function createPaint(ctx, platform, buttons) {
     line([0,0,-8.7,-5,0,-10,8.7,-5],0,null,'#ffffff4a')
     line([-8.7,-5,0,0,8.7,-5],1,'#ffffff96')
     if (kind==='bolt') image('bolt',0,0,12,16)
-    else if (kind!=='token') text(kind==='packet'?'10':'20',0,0,10,ink,16,'center',800)
+    else if (kind!=='token') text('20',0,0,10,ink,16,'center',800)
     ctx.restore()
   }
   function modelTag(skin,x,y,height,progress) {
@@ -282,7 +318,7 @@ function createPaint(ctx, platform, buttons) {
     const label=skin.model+'  /  '+skin.mode
     ctx.font='600 '+font+'px '+platform.font
     const w=Math.min(height*9.6,ctx.measureText(label).width+height*1.15)
-    box(x,y,w,height,height/2,'#030919ef',1.35,active?mint:'#4daabf')
+    box(x,y,w,height,height/2,'#0c1732ed',1.2,active?mint:'#425678')
     text(label,x,y-1,font,active?white:'#dceaff',w-height*.65)
     if (active) {
       const base=y+height/2

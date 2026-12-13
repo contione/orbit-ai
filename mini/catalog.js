@@ -1,6 +1,6 @@
 const catalog = [
   { id: 'openai', name: 'ChatGPT', color: '#18a889', group: '国际' },
-  { id: 'claude', name: 'Claude', color: '#cf7853', group: '国际' },
+  { id: 'claude', name: 'Claude', color: '#d97757', group: '国际' },
   { id: 'gemini', name: 'Gemini', color: '#4285f4', group: '国际' },
   { id: 'grok', name: 'Grok', color: '#262638', group: '国际' },
   { id: 'perplexity', name: 'Perplexity', color: '#208b83', group: '国际' },
@@ -69,7 +69,7 @@ const catalog = [
 ];
 
 // Arena loadouts, not a directory of vendor APIs. Agents show an in-game
-// engine pairing. The second field is the burst mode shown during a dash.
+// engine pairing. The second field is the mode shown in model labels.
 const loadouts = {
   openai:['GPT-6.3-Astra','xhigh'],
   claude:['Claude Opus 4.6','max'],

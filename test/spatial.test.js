@@ -65,12 +65,12 @@ test('indexed food sees both sides of a cell edge and tracks direct coordinate c
   assert.equal(game.collected,22)
 })
 
-test('dash attraction reindexes a token when it crosses a cell boundary',()=>{
+test('lightning attraction reindexes a token when it crosses a cell boundary',()=>{
   const game=makeArena()
   const token={kind:'token',x:202,y:1500}
   game.food.push(token)
   const startMass=game.me.mass
-  assert.ok(game.dash())
+  game.me.haste=4
   game.step(1/60)
   assert.ok(token.x<202)
   for(let i=0;i<50&&game.me.mass===startMass;i++) game.step(1/60)

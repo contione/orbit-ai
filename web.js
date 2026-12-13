@@ -84,7 +84,7 @@ const host={
         } else {
           el=document.createElement('button')
           el.dataset.id=b.id
-          const skill=['dash','split','eject'].includes(b.id)
+          const skill=b.id==='split'||b.id==='eject'
           if (skill) el.onpointerdown=pressGame
           // Assistive technology and keyboard clicks have no physical down event.
           el.onclick=e=>{

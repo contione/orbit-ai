@@ -86,8 +86,14 @@ function createArena(skins, name, random = Math.random) {
     return found
   }
   const duration = 10 * 60
+  const ejectInterval=.2
+  // A packet needs to catch a moving lead cell even during its split impulse.
+  const ejectSpeed=1400
+  const maxCells=16
+  const splitThreshold=80
   const game = {
-    pilots, food, size, radius, feedback, step, dash, split, eject,
+    pilots, food, size, radius, feedback, step, split, eject, maxCells, splitThreshold,
+    ejectInterval, ejectSource, steer:(dx,dy)=>steer(me,dx,dy),
     spikes,effects,spikeThreshold,
     collected:0, spent:0, stolen:0,
     duration, time: duration, kills: 0, peak: 100, rank: 1, end: '', order: []
@@ -106,8 +112,8 @@ function createArena(skins, name, random = Math.random) {
     const mass = !p.bot ? 100 : Math.round(34 + random() * (first ? 96 : 64))
     Object.assign(p, {
       x, y, mass, cells:[{x,y,mass,vx:0,vy:0}], shield: p.bot ? (first ? 3 : 2) : 7,
-      dx:0, dy:0, aimX:1, aimY:0, cooldown:0, boost:0, merge:0, mergeTime:6, spikeGuard:0,
-      think: random() * .25, haste:0, burstLabel:0, ejectWait:0
+      dx:0, dy:0, aimX:1, aimY:0, merge:0, spikeGuard:0,
+      think: random() * .25, haste:0, ejectWait:0
     })
   }
 
@@ -136,42 +142,50 @@ function createArena(skins, name, random = Math.random) {
   }
 
   function emit(c,label,kind) {
-    feedback.push({x:c.x,y:c.y-radius(c.mass),label,kind,life:.75})
+    feedback.push({cell:c,x:c.x,y:c.y-radius(c.mass),label,kind,life:.75})
   }
 
   function steer(p,dx,dy) {
     const len = Math.hypot(dx,dy)
     p.dx = dx/Math.max(1,len)
     p.dy = dy/Math.max(1,len)
-    if (len>.05) {
+    if (len>0) {
       p.aimX = dx/len
       p.aimY = dy/len
     }
   }
 
-  function dash(p=me) {
-    if (p.cooldown>0 || game.end) return false
-    p.boost = .6
-    p.burstLabel = 1.7
-    p.cooldown = 4
-    return true
+  // Project onto the current aim. Never switch to draining the receiver
+  // just because the trailing cell is too small to send another packet.
+  function ejectSource(p=me) {
+    let rear, back=Infinity
+    for (const c of p.cells) {
+      const along=(c.x-p.x)*p.aimX+(c.y-p.y)*p.aimY
+      if (along<back || (along===back && c.mass>rear.mass)) {
+        rear=c
+        back=along
+      }
+    }
+    return rear && rear.mass>=32 ? rear : null
   }
-
-  // A packet is real, transferable mass. The owner has a short pickup lock
-  // so it can clear the leading edge even while the owner is dashing.
+  function pickupLocked(f,p,c) {
+    return f.owner===p && f.age<.8 && (!f.source || f.source===c)
+  }
   function eject(p=me) {
     if (p.ejectWait>0 || game.end || !p.cells.length) return false
-    const c=p.cells.reduce((a,b)=>a.mass>b.mass?a:b)
-    if (c.mass<32) return false
+    const c=ejectSource(p)
+    if (!c) return false
     c.mass-=10
     const offset=radius(c.mass)+16
-    food.push({kind:'packet',owner:p,age:0,
+    food.push({kind:'packet',owner:p,source:c,age:0,
       x:clamp(c.x+p.aimX*offset,12), y:clamp(c.y+p.aimY*offset,12),
-      vx:p.aimX*840,vy:p.aimY*840})
+      vx:p.aimX*ejectSpeed,vy:p.aimY*ejectSpeed})
     indexFood(food[food.length-1],food.length-1)
-    c.vx-=p.aimX*190
-    c.vy-=p.aimY*190
-    p.ejectWait=.32
+    // Successive ejections should barely slow a moving cell.
+    const recoil=48*Math.min(1,Math.sqrt(100/c.mass))
+    c.vx-=p.aimX*recoil
+    c.vy-=p.aimY*recoil
+    p.ejectWait=ejectInterval
     center(p)
     if (p===me) {
       game.spent+=10
@@ -181,16 +195,22 @@ function createArena(skins, name, random = Math.random) {
   }
 
   function split(p=me) {
-    if (p.merge>0 || game.end || p.cells.length!==1 || p.mass<80) return false
-    const c = p.cells[0]
-    c.mass /= 2
-    const r = radius(c.mass)
-    c.vx = -p.aimX * 125
-    c.vy = -p.aimY * 125
-    p.cells.push({x:clamp(c.x+p.aimX*r,r), y:clamp(c.y+p.aimY*r,r),
-      mass:c.mass, vx:p.aimX*1260, vy:p.aimY*1260})
-    p.merge = 6
-    p.mergeTime=6
+    if (game.end || p.cells.length>=maxCells) return false
+    // Only the cells present at the start of this press may split.
+    const count=p.cells.length
+    for (let i=0;i<count && p.cells.length<maxCells;i++) {
+      const c=p.cells[i]
+      if (c.mass<splitThreshold) continue
+      c.mass/=2
+      const r=radius(c.mass)
+      c.vx=-p.aimX*125
+      c.vy=-p.aimY*125
+      p.cells.push({x:clamp(c.x+p.aimX*r,r),y:clamp(c.y+p.aimY*r,r),
+        mass:c.mass,vx:p.aimX*1260,vy:p.aimY*1260})
+    }
+    if (p.cells.length===count) return false
+    p.merge=6
+    center(p)
     return true
   }
 
@@ -212,7 +232,7 @@ function createArena(skins, name, random = Math.random) {
     if (!target) {
       for (const f of food) {
         const dx=f.x-p.x, dy=f.y-p.y
-        if (f.owner===p && f.age<.8) continue
+        if (p.cells.length===1 && pickupLocked(f,p,p.cells[0])) continue
         const score = (f.kind==='token' ? 1 : f.owner ? 14 : 10)/(dx*dx+dy*dy+1)
         if (score>best) {target=f; best=score}
       }
@@ -223,9 +243,8 @@ function createArena(skins, name, random = Math.random) {
     if (danger && (p.x<150 || p.x>size-150)) dx=(size/2-p.x)*.15
     if (danger && (p.y<150 || p.y>size-150)) dy=(size/2-p.y)*.15
     steer(p,dx,dy)
-    if (danger && random()<.23) dash(p)
     if (p.mass>145 && !danger && !target.mass && random()<.013) eject(p)
-    if (!danger && target.mass && p.mass>target.mass*2.8 && random()<.08) split(p)
+    if (!danger && target.mass && p.cells[0].mass>target.mass*2.8 && random()<.08) split(p)
   }
 
   function center(p) {
@@ -236,7 +255,7 @@ function createArena(skins, name, random = Math.random) {
   }
 
   function touchSpike(p) {
-    if (p.spikeGuard || p.cells.length>5) return
+    if (p.spikeGuard || p.cells.length+3>maxCells) return
     for (const c of p.cells) {
       if (c.mass<spikeThreshold) continue
       const cellRadius=radius(c.mass)
@@ -251,9 +270,8 @@ function createArena(skins, name, random = Math.random) {
           parts.push({x:clamp(c.x+r*dx,r),y:clamp(c.y+r*dy,r),vx:dx*725,vy:dy*725,mass})
         }
         p.cells.splice(p.cells.indexOf(c),1,...parts)
-        p.merge=p.mergeTime=8
+        p.merge=8
         p.spikeGuard=1
-        p.boost=p.burstLabel=0
         spike.cooldown=12
         effects.push({x:spike.x,y:spike.y,life:.65})
         center(p)
@@ -263,43 +281,42 @@ function createArena(skins, name, random = Math.random) {
     }
   }
 
-  const timers=['shield','merge','boost','cooldown','haste','burstLabel','ejectWait','spikeGuard']
+  const timers=['shield','merge','haste','ejectWait','spikeGuard']
   function move(p,dt,drag) {
     for (const k of timers) p[k]=Math.max(0,p[k]-dt)
+    if (p.ejectWait<1e-8) p.ejectWait=0
     if (p.bot && (p.think-=dt)<=0) plan(p)
     const speed = (p.bot ? 140 : 205)*Math.pow(100/p.mass,.19)*(p.haste ? 1.45 : 1)
-    const burst = p.boost>0
     for (const c of p.cells) {
       // Soft tether brings the halves together before the timed merge.
       const pull = p.cells.length===1 ? 0 : p.merge<1 ? 5 : .7
       const r = radius(c.mass)
-      c.x = clamp(c.x+dt*(c.vx+(p.x-c.x)*pull+speed*(burst ? p.aimX*2.45 : p.dx)),r)
-      c.y = clamp(c.y+dt*(c.vy+(p.y-c.y)*pull+speed*(burst ? p.aimY*2.45 : p.dy)),r)
+      c.x = clamp(c.x+dt*(c.vx+(p.x-c.x)*pull+speed*p.dx),r)
+      c.y = clamp(c.y+dt*(c.vy+(p.y-c.y)*pull+speed*p.dy),r)
       c.vx *= drag
       c.vy *= drag
       if (c.mass>180) c.mass -= (c.mass-180)*.028*dt
-      const reach=r+(burst || p.haste ? 90 : 24)
+      const reach=r+(p.haste ? 90 : 24)
       for (const f of nearbyFood(c.x,c.y,reach)) {
-        if (f.owner===p && f.age<.8) continue
+        if (pickupLocked(f,p,c)) continue
         const d=distance(c,f)
         if (d>reach) continue
         if (d>r+4) {
-          const pull=Math.min(1,dt*(burst ? 650 : 330)/d)
+          const pull=Math.min(1,dt*330/d)
           moveFood(f,f.x+(c.x-f.x)*pull,f.y+(c.y-f.y)*pull)
           continue
         }
         const value=f.owner?10:f.kind==='gold'?20:2
-        if (f.kind==='bolt') {p.haste=4;p.burstLabel=4}
+        if (f.kind==='bolt') p.haste=4
         c.mass+=value
         const steal=f.owner && f.owner!==p
-        if (steal) p.cooldown=0
         if (p===me) {
           game.collected+=value
           if (steal) game.stolen+=value
-          const label=f.kind==='bolt'?'+2 Token · 极速 4s':steal?'截获 +10 · 加速就绪':'+'+value+' Token'
-          // Coalesce simultaneous pickups so a dash leaves a readable total.
+          const label=f.kind==='bolt'?'+2 Token · 极速 4s':steal?'截获 +10 Token':'+'+value+' Token'
+          // Coalesce simultaneous pickups into a readable total.
           const last=feedback[feedback.length-1]
-          if (last && last.kind==='token' && f.kind==='token' && last.life>.53) {
+          if (last && last.cell===c && last.kind==='token' && f.kind==='token' && last.life>.53) {
             last.total+=value
             last.label='+'+last.total+' Token'
             last.life=.75
@@ -377,7 +394,7 @@ function createArena(skins, name, random = Math.random) {
       if ((feedback[i].life-=dt)<=0) feedback.splice(i,1)
     }
     steer(me,dx,dy)
-    const packetDrag=Math.exp(-3.3*dt)
+    const packetDrag=Math.exp(-4.4*dt)
     for (let i=food.length-1;i>=0;i--) {
       const f=food[i]
       if (!f.owner) break // ejected packets are appended after permanent tokens

@@ -21,17 +21,13 @@ function drawLobby(p,s,platform) {
   layer(w/2,originY,unit,()=>{
     const y=mobile?268:365, bob=Math.sin(t*2)*3
     const distance=mobile?140:185
-    const radius=(mobile?85:124)*(1+.055*Math.sin(Math.min(1,(s.t-s.changedAt)/.26)*Math.PI))
+    const radius=(mobile?82:120)*(platform.reduced?1:1+.055*Math.sin(Math.min(1,(s.t-s.changedAt)/.26)*Math.PI))
     const logo=mobile?330:height<540?517:617
     image('wordmark',0,mobile?125:159,logo,logo*.277)
     const spread=Math.min(1060,w/unit/2)
     const sparks=mobile?[[-148,207,0],[139,186,2],[-165,320,1],[163,341,0]]:
       [[-.68,267,0],[-.45,291,2],[.31,277,3],[.71,277,2],[-.65,503,3],[-.35,524,0],[.52,513,0]]
     for (const [x,v,i] of sparks) token(mobile?x:x*spread,v+Math.cos(t+i)*3,mobile?5:10,'token',i)
-    ctx.save()
-    ctx.globalAlpha=.84
-    image('trail',-radius*1.16,y+bob,radius*3.1,radius*1.62)
-    ctx.restore()
     ;['claude','deepseek','kimi','gemini','qwen','grok'].forEach((id,i)=>{
       const a=skins.find(item=>item.id===(id===skin.id?'openai':id))
       const step=(spread-426)/2
@@ -39,14 +35,21 @@ function drawLobby(p,s,platform) {
       const x=mobile?(i-2.5)*55:(i<3?-1:1)*(306+step*slot)
       const cy=(mobile?385:y+slot*6)+Math.sin(t*1.45+i)*3
       const r=mobile?22:Math.min(56,step*.37)
-      ball(a,x,cy,r*(p.frame.hover==='select:'+a.id?1.06:1),['violet','blue','rose','blue','violet','rose'][i])
+      ball(a,x,cy,r*(p.frame.hover==='select:'+a.id?1.08:1))
       hit('select:'+a.id,'选择 '+a.name,x,cy,r*2,r*2)
     })
-    ball(skin,0,y+bob,radius,'mint')
+    ctx.save()
+    ctx.shadowBlur=radius*.36
+    ctx.shadowColor=skin.color
+    p.disk(0,y+bob,radius*.99,skin.color,null)
+    ctx.restore()
+    ball(skin,0,y+bob,radius)
     hit('gallery','打开图鉴',0,y,radius*1.8,radius*1.8)
     for(const sign of [-1,1]) {
       const key=sign<0?'left':'right', x=distance*sign
-      icon(key,x,y,mobile?36:50,p.frame.hover===key?mint:white)
+      const hover=p.frame.hover===key
+      p.disk(x,y,mobile?20:28,hover?'#144160':'#0c1834d9',hover?mint:border,1.4)
+      icon(key,x,y,mobile?23:32,hover?mint:white)
       hit(key,sign<0?'上一个球球':'下一个球球',x,y,mobile?56:80,mobile?64:88)
     }
     const ny=mobile?440:527, font=mobile?26:39
@@ -69,15 +72,16 @@ function drawLobby(p,s,platform) {
     hit('start','开始游戏',0,ay,iw,ah)
     const lift=p.frame.hover==='start'?-3:0
     ctx.save()
-    ctx.shadowColor='#00fdff';ctx.shadowBlur=22
+    ctx.shadowColor='#00dbe84d';ctx.shadowBlur=20
     const glow=ctx.createLinearGradient(0,ay-ah/2,0,ay+ah/2)
-    ;[[0,'#57ffff'],[.07,'#00c7ce'],[.23,'#007683'],[.56,'#003d53'],[.8,'#006b78'],[.96,'#00dce2'],[1,'#90ffff']].forEach(([i,c])=>glow.addColorStop(i,c))
-    box(0,ay+lift,iw,ah,ah/2,glow,2.3,'#b9ffff')
+    glow.addColorStop(0,lift?'#b4fff6':'#7ffef3')
+    glow.addColorStop(1,'#1dcde7')
+    box(0,ay+lift,iw,ah,ah/2,glow,1.6,'#b9ffff')
     ctx.restore()
-    icon('play',-ah*1.1,ay+lift,ah*.44)
+    icon('play',-ah*1.06,ay+lift,ah*.38,p.ink)
     ctx.save()
     ctx.translate(ah*.28,ay+lift);ctx.transform(1,0,-.14,1,0,0)
-    text('开始游戏',0,0,ah*.47,white,iw*.58,'center',800)
+    text('开始游戏',0,0,ah*.44,p.ink,iw*.58,'center',800)
     ctx.restore()
     if (mobile || platform.touch) text('拖动移动   ·   长按连吐   ·   十分钟争夺榜首',0,mobile?689:870,mobile?14:19,muted)
     else for (const [key,label,x,width] of [['A','向左选择',-260,39],['D','向右选择',-64,39],['Enter','开始游戏',142,68]]) {

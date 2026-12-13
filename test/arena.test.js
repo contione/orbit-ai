@@ -50,66 +50,89 @@ test('ejected tokens move, cost 10, respect the pickup lock and can be recovered
   assert.equal(g.me.mass,100)
   assert.equal(g.stolen,0)
 })
-test('a stolen packet is consumed once and restores dash',()=>{
+test('a stolen packet is consumed once and counted as stolen mass',()=>{
   const g=game(2)
   const bot=g.pilots[1]
   assert.ok(g.eject(bot))
-  assert.ok(g.dash())
   Object.assign(g.food[0],{x:g.me.x,y:g.me.y,vx:0,vy:0})
   g.step(dt)
   assert.equal(g.food.length,0)
   assert.equal(g.me.mass,110)
   assert.equal(g.collected,10)
   assert.equal(g.stolen,10)
-  assert.equal(g.me.cooldown,0)
-  assert.ok(g.dash())
 })
-test('burst pulls distant tokens and an unclaimed packet expires',()=>{
+test('lightning attracts tokens and an unclaimed packet expires',()=>{
   const g=game()
   g.food.push({kind:'token',x:1500,y:1588})
   advance(g,.2)
   assert.equal(g.food[0].y,1588)
-  assert.ok(g.dash())
+  g.food.push({kind:'bolt',x:g.me.x,y:g.me.y})
   g.step(dt)
-  assert.ok(g.me.burstLabel>1)
+  assert.equal(g.me.haste,4)
+  g.step(dt)
   assert.ok(g.food[0].y<1588)
   g.food.length=0
   advance(g,1)
   g.eject()
   advance(g,13)
   assert.equal(g.food.length,0)
-  assert.equal(g.me.mass,90)
+  assert.equal(g.me.mass,92)
 })
-test('dash moves, cools down and respects walls',()=>{
+test('every eligible cell splits on each press up to 16 cells',()=>{
   const g=game()
-  assert.ok(g.dash())
-  advance(g,.5)
-  assert.ok(g.me.x>1700)
-  assert.ok(!g.dash())
-  advance(g,10,1)
-  assert.equal(g.me.x,g.size-g.radius(g.me.mass))
-  assert.ok(g.dash())
-})
-test('split halves separate and merge after six seconds with conserved mass',()=>{
-  const g=game()
+  g.me.shield=g.duration+1
+  g.spikes.length=0
+  g.me.cells[0].mass=g.me.mass=2048
+  g.steer(-1,0)
   assert.ok(g.split())
-  assert.ok(!g.split())
-  advance(g,.3)
-  assert.ok(g.me.cells[1].x-g.me.cells[0].x>120)
   assert.equal(g.me.cells.length,2)
-  advance(g,5.8)
+  assert.equal(g.me.cells[0].vx,125)
+  assert.equal(g.me.cells[1].vx,-1260)
+  assert.ok(g.split())
+  assert.equal(g.me.cells.length,4)
+  assert.ok(g.split())
+  assert.equal(g.me.cells.length,8)
+  assert.ok(g.split())
+  assert.equal(g.me.cells.length,16)
+  assert.ok(!g.split())
+  assert.ok(g.me.cells.every(c=>c.mass>=80))
+  assert.equal(g.me.mass,2048)
+  assert.ok(g.me.cells.reduce((sum,c)=>sum+c.mass,0)===2048)
+  advance(g,5.9)
+  assert.equal(g.me.cells.length,16)
+  assert.ok(!g.split())
+  advance(g,.11)
   assert.equal(g.me.cells.length,1)
-  assert.equal(g.me.mass,100)
+  assert.ok(Math.abs(g.me.mass-2048)<2)
 })
-test('standard, gold and lightning tokens',()=>{
+test('splitting requires an eligible cell and preserves the other cells',()=>{
   const g=game()
-  for (const kind of ['gold','bolt','token']) g.food.push({x:1500,y:1500,kind})
+  const first=g.me.cells[0]
+  first.mass=79
+  g.me.mass=79
+  assert.equal(g.split(),false)
+  assert.equal(g.me.cells.length,1)
+  g.me.cells=[{x:1450,y:1500,mass:40,vx:0,vy:0},{x:1550,y:1500,mass:100,vx:0,vy:0}]
+  g.me.mass=140
+  assert.ok(g.split())
+  assert.equal(g.me.cells.length,3)
+  assert.deepEqual(g.me.cells.map(c=>c.mass).sort((a,b)=>a-b),[40,50,50])
+  assert.equal(g.me.mass,140)
+})
+test('lightning pickup grants four seconds of haste',()=>{
+  const g=game()
+  g.food.push({kind:'bolt',x:1500,y:1500})
   g.step(dt)
-  assert.equal(g.me.mass,124)
-  assert.equal(g.collected,24)
   assert.equal(g.me.haste,4)
   advance(g,4.1)
   assert.equal(g.me.haste,0)
+})
+test('standard and gold tokens preserve their values',()=>{
+  const g=game()
+  for (const kind of ['gold','token']) g.food.push({x:1500,y:1500,kind})
+  g.step(dt)
+  assert.equal(g.me.mass,122)
+  assert.equal(g.collected,22)
 })
 function contact(g,mass) {
   const bot=g.pilots[1]

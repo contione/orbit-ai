@@ -1,191 +1,185 @@
 function drawField(p,s,platform) {
-  const {ctx,ink,yellow,purple,white,grid,box,button,image,ball,disk,line,text,token}=p
-  const {w,h,top,t,game:g}=s
+  const {ctx,ink,white,mint,coral,muted,panel,box,button,image,ball,disk,line,text,token,glass}=p
+  const {w,h,top,game:g}=s
   const {me,size,order}=g
-  const small=w<690 || h<480
-  const zoom=Math.min(1.32,Math.max(.58,Math.min(w/970,h/660)))*Math.pow(100/Math.max(100,me.mass),.24)
+  const t=platform.reduced?0:s.t
+  const compact=w<920 || h-top<610
+  const zoom=Math.min(1.6,Math.max(.68,Math.min(w/845,(h-top)/560)))*Math.pow(100/Math.max(100,me.mass),.24)
   const cx=w/2-me.x*zoom, cy=(h+top)/2-me.y*zoom
-  grid(w,h,40*zoom,cx,cy)
+  p.sky(w,h,t)
   ctx.save()
   ctx.translate(cx,cy);ctx.scale(zoom,zoom)
-  box(size/2,size/2,size,size,0,null,9)
+  box(size/2,size/2,size,size,0,null,7,'#5d87fc')
   const visible=(q,r)=>Math.abs(q.x-me.x)<w/2/zoom+r && Math.abs(q.y-me.y)<h/2/zoom+r
-  for(let i=g.food.length-1;i>=0;i--) {
+  for (let i=g.food.length-1;i>=0;i--) {
     const f=g.food[i]
-    if(!visible(f,25)) continue
-    if (f.kind==='token') token(f.x,f.y,Math.min(14,Math.max(8,6.4/zoom)),f.kind,f.color)
+    if(!visible(f,27)) continue
+    if (f.kind==='token') token(f.x,f.y,Math.min(12,Math.max(6,4.5/zoom)),f.kind,f.color)
     else {
-      const r=f.owner?15:17
-      if (f.owner && f.age<.52) {
-        line([f.x-f.vx*.09,f.y-f.vy*.09,f.x,f.y],9,'#ff8b454f')
-        line([f.x-f.vx*.065,f.y-f.vy*.065,f.x,f.y],3,'#ff6f27')
+      if (f.owner && f.age<.6) {
+        line([f.x-f.vx*.13,f.y-f.vy*.13,f.x,f.y],11,'#ff876145')
+        line([f.x-f.vx*.105,f.y-f.vy*.105,f.x,f.y],3,coral)
       }
-      token(f.x,f.y+Math.sin(t*4)*1.6,r,f.kind)
-      if (f.owner || f.kind==='gold') text(f.owner?'10':'20',f.x,f.y+23,12,ink,40,'center',800,3)
+      token(f.x,f.y+Math.sin(t*4)*1.6,Math.max(16,11/zoom),f.kind)
     }
   }
   for (let j=order.length-1;j>=0;j--) {
     const a=order[j]
-    for(const c of a.cells) {
+    for (const c of a.cells) {
       const r=g.radius(c.mass)
-      if (!visible(c,r+50)) continue
+      if (!visible(c,r+45)) continue
       if (a.boost || a.haste) {
         ctx.save()
         ctx.translate(c.x,c.y)
         ctx.rotate(Math.atan2(a.aimY,a.aimX))
-        const reach=a.boost?3.8:2.4
-        for (let k=-2;k<=2;k++) {
-          const length=r*(reach-.44*Math.abs(k)+Math.sin(t*33+k*2)*.25)
-          const y=k*r*.37
-          ctx.globalAlpha=.25
-          line([-length,y,-r*.2,y],r*.27,a.skin.color)
-          ctx.globalAlpha=.88
-          line([-length*.92,y,-r*.2,y],r*.085,k%2?white:a.skin.color)
-        }
+        const length=r*(a.boost?4.7:2.9)
+        image('trail',-length*.52,0,length,r*2.22)
         ctx.restore()
-        if (a===me && a.boost) {
-          ctx.globalAlpha=Math.min(.6,a.boost*2)
-          disk(c.x,c.y,r+90,null,a.skin.color,2)
-          ctx.globalAlpha=1
-        }
       }
-      if (a.shield>0) disk(c.x,c.y,r+8,'#ffffffaa','#4a93ff',3)
-      else if (a!==me && me.cells.some(cell=>cell.mass*1.2<=c.mass)) {
-        disk(c.x,c.y,r+4,'#ff726044','#ec412f',3)
-      }
-      if (a===me) disk(c.x,c.y,r+4,yellow,ink,2)
-      ball(a.skin,c.x,c.y,r)
-      if (j===0) image('crown',c.x,c.y-r-12,37,28)
-      const fs=Math.max(14,12/zoom)
+      const threat=a!==me && !a.shield && me.cells.some(cell=>cell.mass*1.2<=c.mass)
+      if (a.shield) disk(c.x,c.y,r+5,null,'#6cabffe0',1.4/zoom)
+      else if (threat) disk(c.x,c.y,r+4,null,'#ff7658',2/zoom)
+      ball(a.skin,c.x,c.y,r,a===me?'mint':threat?'rose':j%2?'blue':'violet')
+      if (j===0) image('crown',c.x,c.y-r-9,27,20)
       const label=(a===me?'我 · ':'')+a.name+'  '+Math.round(c.mass)
-      text(label,c.x,c.y+r+fs,fs,ink,164,'center',800,4)
+      text(label,c.x,c.y+r+15/zoom,Math.max(12/zoom,11),a===me?mint:white,150/zoom,'center',600,3/zoom)
     }
   }
   ctx.restore()
   const anchor=me.cells[0]
   if (anchor) {
-    const center=Math.max(100,Math.min(w-100,cx+anchor.x*zoom))
-    const baseline=cy+(anchor.y-g.radius(anchor.mass))*zoom-(me.burstLabel?64:27)-(me===order[0]?23:0)
-    const recent=g.feedback.slice(-3).reverse()
-    recent.forEach((e,index)=>{
-      const py=baseline-index*22-(.75-e.life)*10
+    const center=Math.max(92,Math.min(w-92,cx+anchor.x*zoom))
+    const baseline=cy+(anchor.y-g.radius(anchor.mass))*zoom-(me.burstLabel?69:27)-(me===order[0]?22:0)
+    g.feedback.slice(-2).reverse().forEach((e,index)=>{
+      const py=baseline-index*22-(.75-e.life)*14
       if (py<top+94) return
       ctx.globalAlpha=Math.min(e.life*2.6,1)
-      text(e.label,center,py,small?13:16,e.kind==='eject'?'#c83c06':'#13232b',190,'center',900,4)
+      text(e.label,center,py,compact?14:17,e.kind==='eject'?coral:mint,185,'center',700,4)
     })
     ctx.globalAlpha=1
   }
-  // The model stays legible at high mass and on narrow viewports. One per pilot.
   const tags=[]
   for (const a of [me,...order.filter(a=>a!==me)]) {
-    if (!a.burstLabel || !a.cells.length || !visible(a,20)) continue
+    if (!a.burstLabel || !a.cells.length || !visible(a,0)) continue
     const c=a.cells[0]
-    const margin=small?131:168
+    const margin=compact?116:158
     const x=Math.max(margin,Math.min(w-margin,cx+c.x*zoom))
-    const tagY=cy+(c.y-g.radius(c.mass))*zoom-(a===order[0]?51:29)
-    if (tagY<top+89 || tagY>h-30) continue
+    const y=cy+(c.y-g.radius(c.mass))*zoom-(a===order[0]?54:33)
+    if (y<top+82 || y>h-30) continue
     if (a!==me) {
-      if ((me.shield || me.haste || s.tip) && tagY<top+121 && Math.abs(x-w/2)<margin+84) continue
-      if (!small && tagY<top+315 && x+margin>w-220) continue
-      if (tagY>h-(platform.touch?191:95) && x+margin>w-(small?252:394)) continue
+      if (y<top+119 || y>h-165) continue
+      if (!compact && y<top+418 && (x+margin>w-270 || x-margin<176)) continue
+      if (Math.abs(y-(h+top)/2)<g.radius(me.mass)*zoom+30 && Math.abs(x-w/2)<margin+g.radius(me.mass)*zoom) continue
+      if (tags.some(k=>Math.abs(k.y-y)<38 && Math.abs(k.x-x)<margin*2)) continue
     }
-    if (a!==me && (Math.abs(tagY-(h+top)/2)<g.radius(me.mass)*zoom+28 && Math.abs(x-w/2)<margin+g.radius(me.mass)*zoom ||
-      tags.some(tag=>Math.abs(tag.y-tagY)<35 && Math.abs(tag.x-x)<margin*2))) continue
-    tags.push({x,y:tagY})
+    tags.push({x,y})
     ctx.globalAlpha=Math.min(1,a.burstLabel*4)
-    p.modelTag(a.skin,x,tagY,small?23:30,a.haste?a.haste/4:a.boost/.6)
+    p.modelTag(a.skin,x,y,compact?24:32,a.haste?a.haste/4:a.boost/.6)
     ctx.globalAlpha=1
   }
-  const y=top+39
+
+  const y=top+(compact?36:49)
   const sec=Math.ceil(g.time)
   const clock=n=>('0'+n).slice(-2)
-  const clockW=small?92:138
-  box(w/2+1,y+3,clockW,51,16,ink,3)
-  box(w/2,y,clockW,51,16,sec<=10?'#ff8a78':yellow,3)
-  text(clock(Math.floor(sec/60))+':'+clock(sec%60),w/2,y-4,small?21:26)
-  const start=w/2-clockW*.34, end=w/2+clockW*.34
-  line([start,y+14,end,y+14],4,'#00000033')
-  line([start,y+14,start+(end-start)*g.time/120,y+14],4)
-  const stat=small?Math.min(114,w/2-67):174
-  const sx=stat/2+12
-  box(sx+1,y+6,stat,56,15,ink,2.5)
-  box(sx,y+3,stat,56,15,white,2.5)
-  token(small?32:38,y-7,small?12:14,'gold')
-  text(Math.round(me.mass)+(small?'':' Token'),small?48:59,y-7,small?18:20,ink,stat-(small?42:57),'left')
-  text('第 '+g.rank+' / '+order.length+' 名',sx,y+15,small?12:14,'#49405a',stat-10)
-  button('pause','暂停',w-35,y,42,42,white,'pause')
-  if (w>=380) button('sound',s.sound?'关闭音效':'开启音效',w-88,y,42,42,white,s.sound?'sound':'muted')
-  if (!small) {
-    const x=w-118
-    box(x+2,y+153,194,213,16,ink,2.5)
-    box(x,y+150,194,213,16,'#fffffffa',2.5)
-    image('crown',x-61,y+70,29,22)
-    text('Token 榜',x+6,y+70,19)
-    line([x-79,y+90,x+79,y+90],2)
+  const clockW=compact?Math.min(144,w*.266):Math.min(w*.205,300)
+  glass(w/2,y,clockW,compact?48:70)
+  text(clock(Math.floor(sec/60))+':'+clock(sec%60),w/2,y-6,compact?20:34,sec<=10?coral:white)
+  const start=w/2-clockW*.4, end=w/2+clockW*.4
+  const barY=y+(compact?13:22)
+  line([start,barY,end,barY],compact?4:6,'#354963')
+  line([start,barY,start+(end-start)*g.time/120,barY],compact?4:6,sec<=10?coral:mint)
+  const pad=w<360?25:33
+  button('pause','暂停',w-pad,y,41,41,panel,'pause')
+  if (w>=330) button('sound',s.sound?'关闭音效':'开启音效',w-pad-52,y,41,41,panel,s.sound?'sound':'muted')
+  const status=s.tip || (me.shield?'保护中 '+Math.ceil(me.shield)+'s':me.haste?'极速 '+Math.ceil(me.haste)+'s':'')
+  if (compact) {
+    const stat=Math.min(120,w*.31),sx=stat/2+10
+    glass(sx,y,stat,50)
+    token(sx-stat*.28,y-8,9)
+    text(Math.round(me.mass),sx+10,y-9,17,white,stat*.56)
+    text('第 '+g.rank+' / '+order.length+' 名',sx,y+11,12,muted,stat-9)
+  } else {
+    image('orbit',106,y,177,37)
+    if(w>1160) text('T O K E N   A R E N A',220,y,13,muted,153,'left')
+    const left=92, rail=top+103
+    glass(left,rail+157,148,314)
+    ball(me.skin,left,rail+61,43,'mint')
+    text(me.name,left,rail+126,17,white,126)
+    line([36,rail+150,148,rail+150])
+    text('T O K E N',40,rail+175,12,muted,107,'left')
+    token(49,rail+209,10)
+    text(Math.round(me.mass),68,rail+207,28,white,78,'left')
+    line([36,rail+232,148,rail+232])
+    text('R A N K',40,rail+253,12,muted,107,'left')
+    text(clock(g.rank)+' / '+order.length,40,rail+283,23,white,110,'left')
+    const x=w-143
+    glass(x,rail+147,248,294)
+    text('T O K E N   R A N K',x-100,rail+25,14,white,180,'left')
+    line([x-122,rail+48,x+122,rail+48])
     order.slice(0,5).forEach((a,i)=>{
-      const py=y+110+i*31
-      if (a===me) box(x,py,177,28,9,'#fff2a8',0)
-      text(i+1,x-77,py,12,'#776e88')
-      ball(a.skin,x-55,py,11)
-      text(a===me?'我':a.name,x-37,py,14,ink,76,'left')
-      text(Math.round(a.mass),x+80,py,14,ink,38,'right')
+      const py=rail+74+i*47
+      if (a===me) glass(x,py,230,42,mint,true,10)
+      else if (i>0) line([x-107,py-23,x+107,py-23],.75,'#2a3956')
+      text(clock(i+1),x-95,py,14,muted)
+      ball(a.skin,x-63,py,15)
+      text(a===me?'我':a.name,x-38,py,14,white,82,'left')
+      token(x+56,py,6)
+      text(Math.round(a.mass),x+102,py,14,white,37,'right')
     })
-    box(80,h-80,116,116,12,'#ffffffd9',2)
-    for (const a of order) disk(28+104*a.x/size,h-132+104*a.y/size,2.8,a.skin.color,ink,1)
-    disk(28+104*me.x/size,h-132+104*me.y/size,5,yellow,ink,2)
-    if (!platform.touch && w>980) text('WASD / 鼠标移动',w/2,h-38,16,ink,230,'center',900,5)
+    glass(79,h-80,116,116)
+    for (const a of order) disk(28+104*a.x/size,h-132+104*a.y/size,2.8,a.skin.color,'#b8d1ff',.7)
+    disk(28+104*me.x/size,h-132+104*me.y/size,5,mint,white,1.5)
   }
-  const actionY=h-(platform.touch?81:57)
-  const gap=small?81:128
-  const right=w-(small?54:82)
-  const stack=small && w<440
-  const ex=stack?right:right-2*gap, ey=stack?actionY-66:actionY
-  const dashX=right-gap
-  const dashLabel=me.boost?'冲刺中':me.cooldown?Math.max(.1,me.cooldown).toFixed(1)+'s':'加速'
-  const splitLabel=me.merge?Math.ceil(me.merge)+'s 合体':'分裂'
-  function skill(id,label,key,x,y,color,progress,locked) {
-    const bw=gap-10, bh=55
-    const disabled=locked || progress>0
-    const bg=disabled?'#e8e6f0':color
-    const hover=p.frame.hover===id && !disabled
-    const dy=y-(hover?2:0)
-    p.hit(id,label+(platform.touch?'':' '+key),x,y,bw,bh)
-    box(x+1,y+4,bw,bh,17,ink,2.6)
-    box(x,dy,bw,bh,17,bg,2.6)
-    if (small || platform.touch) {
-      p.icon(id,x,dy-10,20)
-      text(label,x,dy+9,14,ink,bw-10)
-    } else {
-      p.icon(id,x-38,dy-1,21)
-      text(label,x+(key==='Space'||progress?8:-3),dy-(key==='Space' && !progress?6:1),16,ink,progress?72:42)
-      if (!progress) {
-        if(key==='Space') text('SPACE',x+7,dy+15,10)
-        else {
-          box(x+34,dy-1,26,25,6,white,1.8)
-          text(key,x+34,dy-1,14)
-        }
-      }
-    }
-    if(progress>0) {
-      const span=bw-28
-      line([x-span/2,dy+21,x+span/2,dy+21],3,'#c8c2db')
-      line([x-span/2,dy+21,x+span*(.5-progress),dy+21],3,'#7650c5')
-    }
+  if (status) {
+    const warn=Boolean(s.tip)
+    const sy=compact?top+82:top+109
+    box(w/2,sy,warn?184:108,28,12,ink,1,warn?coral:'#5ff9b5')
+    text(status,w/2,sy,14,warn?coral:'#89ffbd',175)
   }
-  skill('dash',dashLabel,'Space',dashX,actionY,me.boost?'#83f2cc':yellow,me.boost?0:me.cooldown/4,false)
-  skill('split',splitLabel,'E',right,actionY,purple,me.merge/6,me.mass<80)
-  skill('eject','吐出','Q',ex,ey,'#ff9d72',me.ejectWait/.32,!me.cells.some(c=>c.mass>=32))
-  if (me.shield || me.haste || s.tip) {
-    const str=s.tip || (me.shield?'保护中 '+Math.ceil(me.shield)+'s':'极速 '+Math.ceil(me.haste)+'s')
-    const sw=s.tip?166:105
-    box(w/2,top+88,sw,27,13,s.tip?'#fff3b1':me.shield?'#d5efff':'#ebdcff',1.8)
-    text(str,w/2,top+88,14,ink,sw-10)
-  }
-  if (platform.touch) {
-    const {x,y,dx,dy}=s.stick || {x:77,y:h-91,dx:0,dy:0}
-    disk(x,y,44,'#ffffff99','#0b0925a0',2.5)
-    disk(x+dx*30,y+dy*30,19,'#c284ffda')
-  }
+  drawSkills(p,s,platform)
 }
 
+function drawSkills(p,s,platform) {
+  const {w,h,game:g}=s
+  const {me}=g
+  const {text,icon,glass,line,box,disk,white,mint,violet,coral,muted}=p
+  const mobile=platform.touch || w<850 || h<580
+  const step=mobile?Math.min(84,w*.241):Math.min(290,(w-315)/3)
+  const height=mobile?60:74
+  const buttonW=step-(mobile?8:18)
+  const baseline=h-(mobile?76:90)
+  const right=w-(mobile?step*.5+13:0)
+  const stacked=mobile && w<480
+  const controls=[
+    ['dash','加速','Space',mint,me.cooldown/4,me.boost?'冲刺中':me.cooldown?Math.max(.1,me.cooldown).toFixed(1)+'s':'吸附冲刺'],
+    ['split','分裂','E',violet,me.merge/6,me.merge?Math.ceil(me.merge)+'s 合体':me.mass<80?'需要 80':'6 秒合体'],
+    ['eject','吐出','Q',coral,me.ejectWait/.32,!me.cells.some(c=>c.mass>=32)?'需要 32':s.ejectPointer!==null?'连吐中':'长按连吐']
+  ]
+  controls.forEach(([id,label,key,color,cool,info],i)=>{
+    const x=mobile?right-(i===0?step:i===2&&!stacked?step*2:0):w/2+(i-1)*step
+    const y=baseline-(stacked&&i===2?71:0)
+    const locked=info.startsWith('需要')
+    const active=p.frame.hover===id || id==='dash' || info==='连吐中'
+    p.hit(id,label+(platform.touch?'':' '+key),x,y,buttonW,height)
+    glass(x,y,buttonW,height,locked?'#53617e':color,active&&!locked,16)
+    const tx=mobile?x:x+18
+    icon(id,mobile?x-16:x-buttonW*.31,mobile?y-9:y,mobile?19:36,locked?muted:color)
+    text(label,mobile?x+11:tx,y-10,mobile?15:22,white,buttonW*.56)
+    text(info,tx,y+12,mobile?11.5:14,locked?muted:color,buttonW-6)
+    if(cool>0) {
+      const span=buttonW-30
+      line([x-span/2,y+height/2-5,x+span/2,y+height/2-5],2,'#425270')
+      line([x-span/2,y+height/2-5,x+span*(.5-cool),y+height/2-5],2,color)
+    }
+    if(!mobile) {
+      box(x,y+61,key==='Space'?68:32,26,6,p.panel,1,p.border)
+      text(key,x,y+61,14)
+    }
+  })
+  if (platform.touch) {
+    const {x,y,dx,dy}=s.stick || {x:70,y:h-82,dx:0,dy:0}
+    disk(x,y,44,'#0e203bd9','#6180b3',1.5)
+    disk(x+dx*30,y+dy*30,20,'#18617ee3',mint,2)
+  }
+}
 if (typeof module !== 'undefined') module.exports = drawField

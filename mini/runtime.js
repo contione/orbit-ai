@@ -8,7 +8,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     skins,skin:skins.find(a=>a.id===saved.id)||skins[0],
     name:typeof saved.name==='string'?saved.name:'',sound:saved.sound!==false,
     scores:Array.isArray(saved.scores)?saved.scores.filter(r=>r && Number.isFinite(r.peak)).slice(0,5):[],
-    query:'',changedAt:-1,nativeInput:platform.nativeInput,
+    query:'',changedAt:-1,nativeInput:platform.nativeInput,ejectPointer:null,
     screen:'lobby',page:0,group:0,t:0,tip:'',stick:null,game:null
   }
   let lag=0,tipEnd=0,audio,lastEvent
@@ -51,6 +51,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     s.screen=screen
     keys.clear()
     s.stick=null
+    s.ejectPointer=null
     s.tip=''
     p.frame.hover=''
     lag=0
@@ -116,6 +117,15 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       const input=dx||dy?{dx,dy}:s.stick||{dx:0,dy:0}
       while (lag>=1/60) {
         g.step(1/60,input.dx,input.dy)
+        if ((keys.has('KeyQ') || s.ejectPointer!==null) && !g.end && !g.me.ejectWait) {
+          if (g.eject()) chime(245)
+          else {
+            s.tip='单球需要 32 Token'
+            tipEnd=s.t+1
+            keys.delete('KeyQ')
+            s.ejectPointer=null
+          }
+        }
         lag-=1/60
       }
       const e=g.feedback[g.feedback.length-1]
@@ -139,24 +149,31 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       else if(!s.game) act('back')
     } else if (s.screen==='lobby') {
       if (code==='Enter') act('start')
-      if (code==='ArrowLeft'||code==='ArrowRight') act(code==='ArrowLeft'?'left':'right')
+      if (code==='ArrowLeft'||code==='KeyA') act('left')
+      if (code==='ArrowRight'||code==='KeyD') act('right')
     } else if(s.screen==='gallery' && s.pages>1) {
       if (code==='ArrowLeft'||code==='ArrowRight') act(code==='ArrowLeft'?'previous':'next')
     } else if (s.screen==='play') {
       if (code==='Space') act('dash')
       else if (code==='KeyE') act('split')
-      else if (code==='KeyQ') act('eject')
+      else if (code==='KeyQ') {keys.add(code);act('eject')}
       else if (/^(Key[WASD]|Arrow)/.test(code)) {keys.add(code);s.stick=null}
     }
   }
   function pointer(type,id,x,y) {
-    if (type==='up') {
+    if (type==='up'||type==='cancel') {
+      if (s.ejectPointer===id) s.ejectPointer=null
+      if (id!=='mouse') p.frame.hover=''
       if (s.stick && s.stick.id===id && id!=='mouse') s.stick=null
       return
     }
     const target=buttons.find(b=>Math.abs(x-b.x)<=b.w/2 && Math.abs(y-b.y)<=b.h/2)
     p.frame.hover=target?target.id:''
-    if (type==='down' && target) {act(target.id);return}
+    if (type==='down' && target) {
+      if (target.id==='eject') s.ejectPointer=id
+      act(target.id)
+      return
+    }
     if (s.screen!=='play') return
     if (id==='mouse') {
       if (target) return

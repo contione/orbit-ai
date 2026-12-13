@@ -6,7 +6,7 @@ const nav=document.querySelector('nav')
 const storageKey='orbitAI.v1'
 let structure=''
 const host={
-  canvas, base:'mini/', font:'Arial, "Microsoft YaHei", sans-serif', nativeInput:true,
+  canvas, base:'mini/', font:'"Segoe UI", "Microsoft YaHei", sans-serif', nativeInput:true, reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,
   touch:matchMedia('(pointer: coarse)').matches,
   load:()=>localStorage.getItem(storageKey),
   save:data=>localStorage.setItem(storageKey,data),
@@ -37,7 +37,10 @@ const host={
         } else {
           el=document.createElement('button')
           el.dataset.id=b.id
-          el.onclick=()=>game.act(b.id)
+          const skill=['dash','split','eject'].includes(b.id)
+          if (skill) el.onpointerdown=pressGame
+          // Assistive technology and keyboard clicks have no physical down event.
+          el.onclick=e=>{if(!skill || e.detail===0) game.act(b.id)}
           nav.append(el)
         }
         Object.assign(el.style,{left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'})
@@ -49,7 +52,7 @@ const host={
       const btn=nav.children[index++]
       if(btn.ariaLabel!==b.label) btn.setAttribute('aria-label',b.label)
       if (b.id==='catalog'||b.id.startsWith('select:')) {
-        const left=b.x+'px',top=b.y+'px'
+        const left=Math.round(b.x)+'px',top=Math.round(b.y)+'px'
         if(btn.style.left!==left) btn.style.left=left
         if(btn.style.top!==top) btn.style.top=top
       }
@@ -87,16 +90,28 @@ window.onkeydown=e=>{
   if(!e.repeat) game.key(e.code,true)
 }
 window.onkeyup=e=>game.key(e.code,false)
-canvas.onpointerdown=e=>{
-  canvas.setPointerCapture(e.pointerId)
+function pressGame(e) {
+  if (e.button!==0) return
+  e.preventDefault()
+  e.currentTarget.setPointerCapture(e.pointerId)
   game.pointer('down',e.pointerType==='mouse'?'mouse':e.pointerId,e.clientX,e.clientY)
 }
+canvas.onpointerdown=pressGame
+for(const event of ['contextmenu','selectstart','dragstart']) {
+  document.addEventListener(event,e=>{
+    if (e.target.tagName!=='INPUT') e.preventDefault()
+  })
+}
 window.onpointermove=e=>game.pointer('move',e.pointerType==='mouse'?'mouse':e.pointerId,e.clientX,e.clientY)
-window.onpointerup=window.onpointercancel=e=>game.pointer('up',e.pointerType==='mouse'?'mouse':e.pointerId)
+function releaseGame(e) {
+  game.pointer('up',e.pointerType==='mouse'?'mouse':e.pointerId)
+}
+window.onpointerup=window.onpointercancel=releaseGame
+document.addEventListener('lostpointercapture',releaseGame)
 resize()
 let previous=performance.now()
 function loop(now) {
-  const interval=game.state.screen==='play'?0:game.state.screen==='lobby'?30:80
+  const interval=game.state.screen==='play'?0:game.state.screen==='lobby'&&!host.reduced?25:80
   if(now-previous>=interval) {
     game.tick((now-previous)/1000)
     previous=now

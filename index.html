@@ -5,35 +5,40 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>算力大乱斗 · ORBIT AI</title>
 <meta name="description" content="选一颗 AI 球球，在两分钟内吸收 Token、分裂追击，与 23 名电脑对手争夺榜首。支持桌面和触屏。">
-<meta name="theme-color" content="#fdfdff">
-<link rel="preload" as="image" href="mini/assets/title.png">
+<meta name="theme-color" content="#030822">
+<link rel="preload" as="image" href="mini/assets/arena.png">
+<link rel="preload" as="image" href="mini/assets/wordmark.png">
+<link rel="preload" as="image" href="mini/assets/glass-mint.png">
 <link rel="preload" as="image" href="mini/assets/icons/openai.png">
-<link rel="icon" href="mini/assets/orb.png">
+<link rel="icon" href="mini/assets/glass-mint.png">
 <style>
 * { box-sizing:border-box; }
-body { margin:0; overflow:hidden; background:#fdfdff; touch-action:none; overscroll-behavior:none; }
+body { margin:0; overflow:hidden; background:#030822; touch-action:none; overscroll-behavior:none; }
+html,body,canvas,nav,button { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; touch-action:none; }
+input { -webkit-touch-callout:default; -webkit-user-select:text; user-select:text; touch-action:manipulation; }
 canvas { width:100vw; height:100vh; height:100dvh; display:block; user-select:none; }
 input,button { position:absolute; transform:translate(-50%,-50%); border:0; padding:0; background:transparent; }
 button { color:transparent; cursor:pointer; border-radius:16px; -webkit-tap-highlight-color:transparent; touch-action:none; }
-button:active { background:rgba(51,16,88,.11); }
-input { color:#08080b; outline:none; font-family:Arial,"Microsoft YaHei",sans-serif; font-weight:700; }
-input:focus { box-shadow:0 2px #ac62fc; }
-button:focus-visible { outline:4px solid #6716d6; }
+button:active { background:#44edff19; }
+input { color:#fff; caret-color:#69faff; outline:none; font-family:Arial,"Microsoft YaHei",sans-serif; font-weight:500; }
+input::placeholder { color:#a6b4ce; }
+input:focus { box-shadow:0 1px #38eeff; border-radius:12px; }
+button:focus-visible { outline:2px solid #87faff; outline-offset:2px; }
 </style>
 </head>
 <body>
 <noscript>请启用 JavaScript 后开始游戏。</noscript>
 <canvas aria-label="算力大乱斗竞技场"></canvas>
 <nav aria-label="游戏操作"></nav>
-<input hidden maxlength="10" placeholder="输入昵称..." aria-label="输入昵称" autocomplete="off" enterkeyhint="done">
+<input hidden maxlength="10" placeholder="输入昵称（选填）" aria-label="输入昵称" autocomplete="off" enterkeyhint="go">
 <input hidden id="search" maxlength="32" placeholder="搜索球球或模型" aria-label="搜索球球或模型" autocomplete="off" enterkeyhint="search">
 <script src="mini/catalog.js"></script>
 <script src="mini/arena.js"></script>
-<script src="mini/paint.js"></script>
-<script src="mini/lobby.js"></script>
-<script src="mini/field.js"></script>
-<script src="mini/panels.js"></script>
-<script src="mini/runtime.js"></script>
-<script src="web.js"></script>
+<script src="mini/paint.js?v=2"></script>
+<script src="mini/lobby.js?v=2"></script>
+<script src="mini/field.js?v=2"></script>
+<script src="mini/panels.js?v=2"></script>
+<script src="mini/runtime.js?v=2"></script>
+<script src="web.js?v=2"></script>
 </body>
 </html>

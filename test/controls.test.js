@@ -103,6 +103,7 @@ test('pulling back fifty pixels after a long drag reverses movement immediately'
 
 test('releasing the movement pointer keeps eject active until pause',()=>{
   const {runtime,game}=session()
+  game.me.cells[0].mass=game.me.mass=100
   runtime.pointer('down',1,80,400)
   runtime.pointer('down',2,540,740)
   assert.equal(game.spent,10)

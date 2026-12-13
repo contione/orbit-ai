@@ -48,7 +48,7 @@ function drawField(p,s,platform) {
     if (reach>spread) spread=reach
   }
   const baseZoom=Math.min(1.55,Math.max(.72,Math.min(w/840,(h-top)/550)))
-  const massZoom=baseZoom*Math.pow(100/Math.max(100,me.mass),.34)
+  const massZoom=baseZoom*Math.pow(45/Math.max(45,me.mass),.34)
   const spreadZoom=spread>0?Math.min(w,h-top)*.32/spread:massZoom
   const minZoom=Math.max(.22,Math.min(w,h-top)/g.size)
   const target=Math.max(minZoom,Math.min(massZoom,spreadZoom))

@@ -10,8 +10,8 @@ function makeArena(count=1) {
   game.me.shield=100
   game.food.length=0
   const cell=game.me.cells[0]
-  Object.assign(cell,{x:119,y:1500,vx:0,vy:0})
-  Object.assign(game.me,{x:119,y:1500,dx:0,dy:0,aimX:1,aimY:0})
+  Object.assign(cell,{x:119,y:1500,mass:100,vx:0,vy:0})
+  Object.assign(game.me,{x:119,y:1500,mass:100,dx:0,dy:0,aimX:1,aimY:0})
   return game
 }
 

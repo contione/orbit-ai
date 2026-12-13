@@ -152,6 +152,7 @@ test('heavy cells keep moving at full input and reverse on the next step',()=>{
 test('full-speed splits can feed the lead cell twice with or without lightning',()=>{
   for (const haste of [0,4]) for (const delay of [0,3,6,9,12,15,18,21,24,30,36,48,60,72]) {
     const game=arena()
+    game.me.cells[0].mass=game.me.mass=100
     game.me.haste=haste
     game.split()
     const [rear,front]=game.me.cells

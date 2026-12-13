@@ -97,7 +97,7 @@ function createArena(skins, name, random = Math.random) {
     ejectInterval, rearCell, ejectSource, planEject, steer:(dx,dy)=>steer(me,dx,dy),
     spikes,effects,spikeThreshold,
     collected:0, spent:0, stolen:0,
-    duration, time: duration, kills: 0, peak: 100, rank: 1, end: '', order: []
+    duration, time: duration, kills: 0, peak: 45, rank: 1, end: '', order: []
   }
 
   function spawn(p, first) {
@@ -110,7 +110,7 @@ function createArena(skins, name, random = Math.random) {
           distance(c,{x,y}) < radius(c.mass) + (q.bot ? 140 : 320)))) break
       }
     }
-    const mass = !p.bot ? 100 : Math.round(34 + random() * (first ? 96 : 64))
+    const mass = !p.bot ? 45 : Math.round(25 + random() * (first ? 65 : 50))
     Object.assign(p, {
       x, y, mass, cells:[{x,y,mass,vx:0,vy:0,merge:0}], shield: p.bot ? (first ? 3 : 2) : 7,
       dx:0, dy:0, aimX:1, aimY:0, merge:0, spikeGuard:0,
@@ -434,7 +434,7 @@ function createArena(skins, name, random = Math.random) {
     syncMerge(p,dt)
     if (p.ejectWait<1e-8) p.ejectWait=0
     if (p.bot && (p.think-=dt)<=0) plan(p)
-    const base=p.bot?140*Math.pow(100/p.mass,.19):Math.max(165,270*Math.pow(100/p.mass,.115))
+    const base=p.bot?135*Math.pow(45/p.mass,.16):Math.max(165,215*Math.pow(45/p.mass,.12))
     const speed=base*(p.haste?1.45:1)
     const pull=cellPull(p)
     for (const c of p.cells) {

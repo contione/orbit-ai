@@ -32,11 +32,17 @@ test('every skin has a model and burst tier, including the custom Astra preset',
   assert.equal(astra.mode,'xhigh')
   assert.equal(skins.find(a=>a.id==='claude').model,'Claude Opus 4.6')
 })
+test('new players spawn small enough to hide completely inside a spike',()=>{
+  const g=game()
+  assert.equal(g.me.mass,45)
+  assert.ok(g.radius(g.me.mass)<g.spikes[0].r*.6)
+  assert.equal(g.split(),false)
+})
 test('ejected tokens move, cost 10, respect the pickup lock and can be recovered',()=>{
   const g=game()
   assert.ok(g.eject())
   assert.equal(g.spent,10)
-  assert.equal(g.me.mass,90)
+  assert.equal(g.me.mass,35)
   assert.equal(g.food.length,1)
   assert.equal(g.eject(),false)
   const packet=g.food[0], start=packet.x
@@ -44,20 +50,21 @@ test('ejected tokens move, cost 10, respect the pickup lock and can be recovered
   assert.ok(packet.x>start+70)
   Object.assign(packet,{x:g.me.x,y:g.me.y,vx:0,vy:0})
   advance(g,.3)
-  assert.equal(g.me.mass,90)
+  assert.equal(g.me.mass,35)
   advance(g,.4)
   assert.equal(g.food.length,0)
-  assert.equal(g.me.mass,100)
+  assert.equal(g.me.mass,45)
   assert.equal(g.stolen,0)
 })
 test('a stolen packet is consumed once and counted as stolen mass',()=>{
   const g=game(2)
   const bot=g.pilots[1]
+  bot.cells[0].mass=bot.mass=100
   assert.ok(g.eject(bot))
   Object.assign(g.food[0],{x:g.me.x,y:g.me.y,vx:0,vy:0})
   g.step(dt)
   assert.equal(g.food.length,0)
-  assert.equal(g.me.mass,110)
+  assert.equal(g.me.mass,55)
   assert.equal(g.collected,10)
   assert.equal(g.stolen,10)
 })
@@ -76,7 +83,7 @@ test('lightning attracts tokens and an unclaimed packet expires',()=>{
   g.eject()
   advance(g,13)
   assert.equal(g.food.length,0)
-  assert.equal(g.me.mass,92)
+  assert.equal(g.me.mass,37)
 })
 test('every eligible cell splits on each press up to 16 cells',()=>{
   const g=game()
@@ -131,7 +138,7 @@ test('standard and gold tokens preserve their values',()=>{
   const g=game()
   for (const kind of ['gold','token']) g.food.push({x:1500,y:1500,kind})
   g.step(dt)
-  assert.equal(g.me.mass,122)
+  assert.equal(g.me.mass,67)
   assert.equal(g.collected,22)
 })
 function contact(g,mass) {
@@ -141,6 +148,7 @@ function contact(g,mass) {
 }
 test('spawn protection and 20% threshold, elimination and bot respawn',()=>{
   const g=game(2)
+  g.me.cells[0].mass=g.me.mass=100
   contact(g,50)
   g.step(dt)
   assert.equal(g.kills,0)
@@ -164,6 +172,7 @@ test('spawn protection and 20% threshold, elimination and bot respawn',()=>{
 })
 test('a surviving half can continue and grow back',()=>{
   const g=game(2)
+  g.me.cells[0].mass=g.me.mass=100
   g.split()
   advance(g,.5)
   g.me.shield=0

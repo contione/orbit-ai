@@ -2,12 +2,29 @@
 const fs=require('node:fs')
 const path=require('node:path')
 const rate=22050
+// Original procedural Foley. Each voice is [onset, length, starting Hz,
+// ending Hz, level, air]. Sweeps give little droplets a hollow elastic attack.
 const clips={
-  ready:[.62,523,659,784], tap:[.115,520], token:[.1,860,1140],
-  eject:[.13,430,260], burst:[.31,390,640,980], spike:[.45,330,210,140,99]
+  ready:[[0,.19,320,530,.7],[.105,.19,450,660,.67],[.215,.31,640,885,.63]],
+  tap:[[0,.09,480,750,.7,.04]],
+  token:[[0,.09,470,930,.7],[.012,.048,1150,1430,.14]],
+  gold:[[0,.14,530,1060,.62],[.069,.21,835,1230,.48]],
+  eject:[[0,.105,610,195,.72,.1],[.025,.076,245,150,.4]],
+  split:[[0,.154,190,670,.86,.12],[.066,.176,490,235,.63,.04]],
+  merge:[[0,.23,180,340,.77],[.068,.26,264,520,.58]],
+  eat:[[0,.24,365,89,.95,.05],[.08,.18,126,235,.59],[.129,.13,296,136,.36]],
+  burst:[[0,.26,198,550,.46,.84],[.03,.2,150,375,.52,.34]],
+  spike:[[0,.22,230,78,.88,.55],[.042,.133,1170,610,.52,.18],
+    [.082,.12,1675,995,.41],[.141,.16,845,470,.56,.24]],
+  win:[[0,.21,444,523,.71],[.105,.22,587,659,.66],[.21,.23,740,784,.65],[.328,.36,955,1046,.72]],
+  over:[[0,.22,440,330,.69],[.145,.24,330,245,.69],[.287,.36,247,130,.73,.08]]
 }
 const sources={}
-for (const [name,[length,...notes]] of Object.entries(clips)) {
+let seed=7412
+for (const [name,notes] of Object.entries(clips)) {
+  const length=Math.max(...notes.map(([t,len])=>t+len))
+  const phases=notes.map(()=>0)
+  let noise=0
   const frames=Math.round(rate*length)
   const wav=Buffer.alloc(44+2*frames)
   wav.write('RIFF')
@@ -25,14 +42,16 @@ for (const [name,[length,...notes]] of Object.entries(clips)) {
   for(let i=0;i<frames;i++) {
     const t=i/rate
     let sum=0
-    notes.forEach((note,j)=>{
-      const seconds=t-j*length*.71/notes.length
-      if(seconds<=0) return
-      const phase=seconds*note*Math.PI*2
-      const envelope=Math.min(1,seconds*300,(length-t)*120)*Math.exp(-5*seconds/length)
-      sum+=(Math.sin(phase)+.22*Math.sin(2*phase))*envelope
+    noise=.72*noise+.28*((seed=seed*16807%2147483647)/1073741824-1)
+    notes.forEach(([start,len,from,to,vol,air=0],j)=>{
+      const time=t-start, fraction=time/len
+      if(fraction<=0 || fraction>=1) return
+      const hz=to+(from-to)*Math.exp(-fraction*(name==='burst'?2:5.5))
+      const phase=phases[j]+=2*Math.PI*hz/rate
+      const envelope=Math.min(1,time*310,(len-time)*130)*Math.exp(-3.7*fraction)
+      sum+=(Math.sin(phase)+.18*Math.sin(phase*2.02)+noise*air)*envelope*vol
     })
-    wav.writeInt16LE(Math.round(Math.tanh(sum)*23600),44+2*i)
+    wav.writeInt16LE(Math.round(Math.tanh(sum)*24900),44+2*i)
   }
   sources[name]='data:audio/wav;base64,'+wav.toString('base64')
 }

@@ -1,28 +1,34 @@
 function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
   const buttons=[]
-  const ctx=platform.canvas.getContext('2d')
+  const ctx=platform.canvas.getContext('2d',{alpha:false})
   const p=paint(ctx,platform,buttons)
   let saved={}
   try {saved=JSON.parse(platform.load()||'{}') || {}} catch {}
   const s={
     skins,skin:skins.find(a=>a.id===saved.id)||skins[0],map:saved.map==='space'?'space':'grid',
-    name:typeof saved.name==='string'?saved.name:'',sound:saved.sound!==false,
+    name:typeof saved.name==='string'?saved.name:'',sound:saved.sound!==false,music:saved.music!==false,
     scores:Array.isArray(saved.scores)?saved.scores.filter(r=>r && Number.isFinite(r.peak)).slice(0,5):[],
     query:'',changedAt:-1,nativeInput:platform.nativeInput,ejectPointer:null,
     screen:'lobby',page:0,group:0,t:0,tip:'',stick:null,game:null
   }
-  let lag=0,tipEnd=0,audio,lastEvent
+  let lag=0,tipEnd=0,audio,lastEvent,lastTotal=0
+  let density=1,ceiling=1,slowFrames=0,normalFrames=0,skipSamples=0
+  let paintedVersion=-1,paintedHover='',paintedSound
   const keys=new Set()
   function save() {
-    try {platform.save(JSON.stringify({id:s.skin.id,name:s.name,sound:s.sound,scores:s.scores,map:s.map}))} catch {}
+    try {platform.save(JSON.stringify({id:s.skin.id,name:s.name,sound:s.sound,music:s.music,scores:s.scores,map:s.map}))} catch {}
   }
-  function chime(hz=540) {
+  function soundtrack(restart=false) {
+    const playing=s.screen==='play' && s.sound && s.music
+    const update=platform.effects?.soundtrack || platform.soundtrack
+    update?.(playing,restart)
+  }
+  const tones={ready:760,token:680,eject:245,burst:870,spike:130,tap:440,split:410,
+    eat:325,merge:550,loss:195,gold:980,bolt:890,packet:590,win:970,over:210}
+  function chime(clip) {
     if (!s.sound) return
-    if (platform.effects) {
-      const clip=hz===760?'ready':hz===245?'eject':hz===680?'token':hz===130?'spike':hz>=870?'burst':'tap'
-      platform.effects.play(clip)
-      return
-    }
+    if (platform.effects) return platform.effects.play(clip)
+    const hz=tones[clip]||440
     try {
       if (!audio) audio=platform.audio()
       if (audio.state==='suspended') audio.resume()
@@ -35,14 +41,37 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       osc.start();osc.stop(t+.15)
     } catch {} // Some host versions only support playback of recorded sound.
   }
+  function setDensity(d) {
+    density=d
+    const width=Math.round(s.w*d),height=Math.round(s.h*d)
+    if(platform.canvas.width!==width) platform.canvas.width=width
+    if(platform.canvas.height!==height) platform.canvas.height=height
+    ctx.setTransform(width/s.w,0,0,height/s.h,0,0)
+    ctx.lineCap=ctx.lineJoin='round'
+    slowFrames=normalFrames=0
+    skipSamples=30
+  }
   function resize(w,h,dpr,top=0) {
     Object.assign(s,{w,h,top})
-    const d=Math.min(dpr||1,2)
-    platform.canvas.width=Math.round(w*d)
-    platform.canvas.height=Math.round(h*d)
-    ctx.setTransform(d,0,0,d,0,0)
-    ctx.lineCap=ctx.lineJoin='round'
+    ceiling=Math.min(dpr||1,2,Math.max(1,Math.sqrt(2600000/(w*h))))
+    setDensity(s.screen==='play' && s.hasSize?Math.min(ceiling,density):ceiling)
+    s.hasSize=true
     render()
+  }
+  function tune(dt) {
+    if(skipSamples>0) {skipSamples--;return}
+    if(dt>.1 || !dt) return
+    if(dt>.022) {
+      normalFrames=0
+      slowFrames++
+    } else {
+      slowFrames=Math.max(0,slowFrames-.45)
+      normalFrames++
+    }
+    // Hysteresis keeps occasional stalls and refresh jitter from resizing the
+    // backing store. Hit targets always stay in logical screen coordinates.
+    if(slowFrames>=12 && density>1) setDensity(Math.max(1,density-.35))
+    else if(normalFrames>360 && density<ceiling) setDensity(Math.min(ceiling,density+.2))
   }
   function render() {
     buttons.length=0
@@ -55,20 +84,27 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     else lobby(p,s,platform)
     if (s.screen!=='play' && s.screen!=='lobby') panel(p,s,buttons)
     if (platform.controls) platform.controls(buttons,s)
+    paintedVersion=p.version
+    paintedHover=p.frame.hover
+    paintedSound=audioStatus
   }
   function go(screen) {
     if (s.screen==='gallery' && platform.finishEdit) platform.finishEdit()
     s.screen=screen
+    if (screen!=='play') soundtrack()
     keys.clear()
     s.stick=null
     s.ejectPointer=null
     s.tip=''
     p.frame.hover=''
     lag=0
+    if(screen==='lobby' && density!==ceiling) setDensity(ceiling)
   }
   function start() {
     // Start media in the gesture before the browser consumes it for fullscreen.
-    chime(760)
+    go('play')
+    chime('ready')
+    soundtrack(true)
     if (platform.touch) platform.fullscreen?.(true)
     const rest=skins.filter(a=>a!==s.skin)
     for(let i=rest.length-1;i>0;i--) {
@@ -76,7 +112,8 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       const a=rest[j];rest[j]=rest[i];rest[i]=a
     }
     s.game=arena([s.skin,...rest],s.name.trim())
-    go('play')
+    lastEvent=null
+    lastTotal=0
     save()
   }
   function act(id) {
@@ -101,15 +138,21 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     } else if (cmd==='group') {s.group=Number(arg);s.page=0}
     else if (cmd==='next'||cmd==='previous') s.page=(s.page+s.pages+(cmd==='next'?1:-1))%s.pages
     else if (cmd==='map') {s.map=s.map==='grid'?'space':'grid';save()}
+    else if (cmd==='music') {
+      s.music=!(s.sound && s.music)
+      if(s.music) s.sound=true
+      save()
+    }
     else if (cmd==='sound') {
       s.sound=!s.audible
       if (s.sound) {
         if(platform.effects) platform.effects.play('ready',true)
-        else chime(760)
+        else chime('ready')
       } else {
         platform.effects?.stop()
         platform.toast?.('音效已关闭')
       }
+      soundtrack()
       save()
       render()
       return
@@ -119,7 +162,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     else if (cmd==='search') platform.edit(s.query,32)
     else if (cmd==='clear') {s.query='';s.page=0;platform.edit('',32)}
     else if (cmd==='reset') {s.query='';s.group=0;s.page=0}
-    else if (cmd==='resume') go('play')
+    else if (cmd==='resume') {go('play');if (s.sound) platform.effects?.unlock?.();soundtrack()}
     else if (cmd==='dash'||cmd==='split'||cmd==='eject') {
       if (s.screen!=='play') return
       if (!s.game[cmd]()) {
@@ -128,8 +171,9 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
         return
       }
     } else if (['pause','help','scores'].includes(cmd)) go(cmd)
-    if(cmd!=='start') chime(cmd==='eject'?245:cmd==='dash'?870:440)
-    render()
+    if(cmd!=='start' && cmd!=='pause' && cmd!=='resume') chime(cmd==='eject'?'eject':cmd==='dash'?'burst':cmd==='split'?'split':'tap')
+    // Skill inputs change physics immediately. Paint them on the next frame.
+    if(s.screen!=='play'||cmd==='start'||cmd==='resume') render()
   }
   function tick(dt) {
     dt=Math.min(.12,Math.max(0,dt))
@@ -137,6 +181,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     if (s.t>tipEnd) s.tip=''
     if (s.screen==='play') {
       const g=s.game
+      tune(dt)
       lag+=dt
       const pressed=(a,b)=>Number(keys.has(a)||keys.has(b))
       const dx=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')
@@ -145,7 +190,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       while (lag>=1/60) {
         g.step(1/60,input.dx,input.dy)
         if ((keys.has('KeyQ') || s.ejectPointer!==null) && !g.end && !g.me.ejectWait) {
-          if (g.eject()) chime(245)
+          if (g.eject()) chime('eject')
           else {
             s.tip='单球需要 32 Token'
             tipEnd=s.t+1
@@ -156,9 +201,10 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
         lag-=1/60
       }
       const e=g.feedback[g.feedback.length-1]
-      if (e && lastEvent!==e) {
+      if (e && (lastEvent!==e || lastTotal!==e.total)) {
         lastEvent=e
-        if(e.kind!=='eject') chime(e.kind==='token'?680:e.kind==='spike'?130:940)
+        lastTotal=e.total
+        if(e.kind!=='eject') chime(e.kind)
       }
       if (g.end) {
         s.scores.push({name:g.me.name,id:s.skin.id,rank:g.rank,peak:g.peak})
@@ -166,8 +212,12 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
         s.scores=s.scores.slice(0,5)
         save()
         go('over')
-        chime(g.rank===1?970:210)
+        chime(g.rank===1?'win':'over')
       }
+    } else if (platform.idle && (s.screen!=='lobby' || platform.reduced) &&
+      paintedVersion===p.version && paintedHover===p.frame.hover && paintedSound===platform.effects?.status() &&
+      s.fullLabel===platform.fullLabel?.()) {
+      return
     }
     render()
   }

@@ -90,7 +90,8 @@ function drawPanel(p,s,buttons) {
       p.token(-97,100,13,'gold')
       text(Math.round(game.me.mass)+' Token    第 '+game.rank+' 名',14,100,19)
       button('resume','继续游戏',0,167,305,56,mint,'',23)
-      button('map',s.map==='grid'?'地图 · 方格   ⇄   切换星云':'地图 · 星云   ⇄   切换方格',0,235,305,48)
+      button('map',s.map==='grid'?'地图 · 方格':'地图 · 星云',-80,235,145,48,panel,'',16)
+      button('music',s.sound && s.music?'背景音 · 开':'背景音 · 关',80,235,145,48,s.sound && s.music?mint:panel,'',16)
       if (s.fullLabel) button('fullscreen',s.fullLabel,0,299,305,48)
       button('home','放弃本局，返回大厅',0,s.fullLabel?365:303,305,49)
     } else {

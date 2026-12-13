@@ -43,6 +43,7 @@ async function fullscreen(auto) {
   }
 }
 const host={
+  surface:()=>document.createElement('canvas'), idle:true,
   fullscreen, effects, toast,
   fullLabel:()=>inFull()?'退出全屏':standalone()?null:canFull()?'进入全屏':'全屏说明',
   canvas, base:'mini/', font:'"Segoe UI", "Microsoft YaHei", sans-serif', nativeInput:true, reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -56,6 +57,13 @@ const host={
     field.focus()
   },
   controls(buttons,s) {
+    if(s.screen==='play' && playing && s.w===playing.w && s.h===playing.h) {
+      if(playing.sound && playing.label!==s.soundLabel) {
+        playing.sound.setAttribute('aria-label',s.soundLabel)
+        playing.label=s.soundLabel
+      }
+      return
+    }
     // Native focus and accessible names follow the current canvas hit targets.
     const layout=s.w+'-'+s.h+'-'+buttons.map(b=>b.id).join('|')
     if (search.value!==s.query) search.value=s.query
@@ -88,6 +96,7 @@ const host={
         Object.assign(el.style,{left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'})
       }
     }
+    playing=s.screen==='play'?{w:s.w,h:s.h,sound:nav.querySelector('[data-id="sound"]'),label:s.soundLabel}:null
     let index=0
     for(const b of buttons) {
       if (b.id==='nickname'||b.id==='search') continue
@@ -101,6 +110,7 @@ const host={
     }
   }
 }
+let playing=null
 const game=createRuntime(host,catalog,createArena,createPaint,drawLobby,drawField,drawPanel)
 input.value=game.state.name
 input.oninput=()=>game.rename(input.value)
@@ -161,7 +171,7 @@ document.addEventListener('lostpointercapture',releaseGame)
 resize()
 let previous=performance.now()
 function loop(now) {
-  const interval=game.state.screen==='play'?0:game.state.screen==='lobby'&&!host.reduced?25:80
+  const interval=game.state.screen==='play'?0:game.state.screen==='lobby'&&!host.reduced?30:80
   if(now-previous>=interval) {
     game.tick((now-previous)/1000)
     previous=now

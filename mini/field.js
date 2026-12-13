@@ -94,7 +94,9 @@ function drawField(p,s,platform) {
     ctx.globalAlpha=1
   }
   const tags=[]
-  for (const a of [me,...order.filter(a=>a!==me)]) {
+  for (let i=-1;i<order.length;i++) {
+    const a=i===-1?me:order[i]
+    if(i>=0 && a===me) continue
     if (!a.burstLabel || !a.cells.length || !visible(a,0)) continue
     const c=a.cells[0]
     const margin=compact?116:158
@@ -173,7 +175,7 @@ function drawField(p,s,platform) {
 function drawSkills(p,s,platform) {
   const {w,h,game:g}=s
   const {me}=g
-  const {icon,line,disk,white,mint,violet,coral,muted}=p
+  const {line,disk,white,mint,violet,coral}=p
   const scale=Math.min(w/360,h/360,platform.touch?1:1.22)
   const controls=[
     ['dash','加速','Space',mint,me.cooldown/4,false,53,61,36],
@@ -185,20 +187,8 @@ function drawSkills(p,s,platform) {
     const held=id==='eject' && s.ejectPointer!==null
     const active=p.frame.hover===id || held || (id==='dash' && me.boost>0)
     p.hit(id,label+(platform.touch?'':' '+key),x,y,r*2,r*2)
-    const tint=locked?'#82959c':color
     const ctx=p.ctx
-    ctx.save()
-    ctx.shadowBlur=active?21:9
-    ctx.shadowColor=tint+'96'
-    disk(x,y,r,'#111921eb',tint,active?2.4:1.5)
-    ctx.restore()
-    const surface=ctx.createLinearGradient(x,y-r,x,y+r)
-    surface.addColorStop(0,tint+'9e')
-    surface.addColorStop(.28,tint+'36')
-    surface.addColorStop(.78,tint+'12')
-    surface.addColorStop(1,tint+'73')
-    disk(x,y,r-1,surface,null)
-    icon(id,x,y,r*(active?1.21:1.08),locked?muted:color)
+    p.skillFace(id,x,y,r,color,active,locked)
     if(cool>0) {
       ctx.beginPath()
       ctx.arc(x,y,r-3,-Math.PI/2,Math.PI*(1.5-2*cool))

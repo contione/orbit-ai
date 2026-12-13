@@ -2,7 +2,7 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const clips=JSON.parse(fs.readFileSync(__dirname+'/../clips.js','utf8').split('const gameClips=')[1])
-for(const name of ['ready','tap','token','spike','burst','eject']) {
+for(const name of ['ready','tap','token','gold','eject','split','merge','eat','burst','spike','win','over']) {
   test(name+' is audible PCM with valid sample count and no clipping',()=>{
     const wav=Buffer.from(clips[name].split(',')[1],'base64')
     assert.equal(wav.toString('ascii',0,4),'RIFF')

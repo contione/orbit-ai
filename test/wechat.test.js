@@ -11,10 +11,14 @@ test('WeChat entry routes touches, keyboard, storage and background pause',t=>{
   }
   for (const f of 'save restore translate scale setTransform transform rotate beginPath closePath fill stroke arc arcTo lineTo moveTo fillRect clip quadraticCurveTo strokeText drawImage'.split(' ')) ctx[f]=noop
   const canvas={getContext:()=>ctx}
-  let frame,keyboard
+  let frame,keyboard,created=false
   global.requestAnimationFrame=cb=>{frame=cb}
   global.wx={
-    createCanvas:()=>canvas,
+    createCanvas:()=>{
+      if(created) return {getContext:()=>ctx}
+      created=true
+      return canvas
+    },
     getWindowInfo:()=>({windowWidth:390,windowHeight:780,pixelRatio:2}),
     getMenuButtonBoundingClientRect:()=>({bottom:60}),
     getStorageSync:key=>store[key],setStorageSync:(key,data)=>{store[key]=JSON.parse(data)},
@@ -30,7 +34,7 @@ test('WeChat entry routes touches, keyboard, storage and background pause',t=>{
   t.after(()=>{delete global.wx;delete global.requestAnimationFrame})
   require('../mini/game')
   function touch(type,x,y,id=1) {
-    labels.length=0
+    if(type==='TouchStart') labels.length=0
     handlers[type]({changedTouches:[{identifier:id,clientX:x,clientY:y}]})
     frame()
   }

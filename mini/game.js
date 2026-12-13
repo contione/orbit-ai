@@ -2,8 +2,21 @@ const createRuntime = require('./runtime')
 const catalog = require('./catalog')
 const canvas = wx.createCanvas()
 const storageKey = 'orbitAI.v1'
+let music
+function soundtrack(playing,restart) {
+  if(!playing) {music?.pause();return}
+  if(!wx.createInnerAudioContext) return
+  if(!music) {
+    music=wx.createInnerAudioContext()
+    music.src='assets/music.mp3'
+    music.loop=true
+  } else if(restart) music.stop()
+  music.play()
+}
 const app = createRuntime({
+  soundtrack,
   canvas, base:'', touch:true, font:'sans-serif',
+  surface:()=>wx.createCanvas(), idle:true,
   load:()=>wx.getStorageSync(storageKey),
   save:data=>wx.setStorageSync(storageKey,data),
   audio:()=>wx.createWebAudioContext(),

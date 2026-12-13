@@ -3,16 +3,51 @@ function createPaint(ctx, platform, buttons) {
   const coral='#ff9d8c', muted='#aec1df', border='#506489', panel='#0c1732ed'
   const palette=[mint,'#8acfff','#cb87ff','#ff8aaf','#ffcf64','#77fbc0']
   const images = new Map()
-  function image(id,x,y,w,h=w) {
+  const sprites=new Map(), widths=new Map()
+  let version=0
+  function load(id) {
     if (!images.has(id)) {
       const img=platform.image()
       images.set(id,null)
-      img.onload=()=>images.set(id,img)
+      img.onload=()=>{images.set(id,img);version++}
       img.src=platform.base+'assets/'+id+'.png'
     }
-    const img=images.get(id)
+    return images.get(id)
+  }
+  function image(id,x,y,w,h=w) {
+    const img=load(id)
     if (img) ctx.drawImage(img,x-w/2,y-h/2,w,h)
     return Boolean(img)
+  }
+  // Keys are a fixed set of colors and states, never positions or zoom levels.
+  function sprite(key,pixels,draw) {
+    if (!platform.surface) return null
+    if (sprites.has(key)) return sprites.get(key)
+    const canvas=platform.surface()
+    if (!canvas || canvas===platform.canvas) return null
+    canvas.width=canvas.height=pixels
+    const layer=canvas.getContext('2d')
+    if (!layer) return null
+    const target=ctx
+    try {
+      ctx=layer
+      ctx.lineCap=ctx.lineJoin='round'
+      ctx.translate(pixels/2,pixels/2)
+      draw()
+    } finally {ctx=target}
+    sprites.set(key,canvas)
+    return canvas
+  }
+  function thorn(r,danger) {
+    const img=load('spike')
+    if (!img) return disk(0,0,r*.82,'#83da28','#c3ff61',3)
+    const bitmap=sprite(danger?'hot':'green',320,()=>{
+      ctx.shadowBlur=18
+      ctx.shadowColor=danger?'#f97238':'#90ec3699'
+      ctx.drawImage(img,-122,-122,244,244)
+    })
+    const d=bitmap?r*2.85:r*2.17
+    ctx.drawImage(bitmap||img,-d/2,-d/2,d,d)
   }
   function path(fill,stroke,width) {
     if (fill) {ctx.fillStyle=fill; ctx.fill()}
@@ -46,7 +81,13 @@ function createPaint(ctx, platform, buttons) {
     ctx.font=weight+' '+size+'px '+platform.font
     ctx.textAlign=align
     ctx.textBaseline='middle'
-    const measured=ctx.measureText(String(str)).width
+    const key=weight+'|'+size+'|'+str
+    let measured=widths.get(key)
+    if (measured===undefined) {
+      measured=ctx.measureText(String(str)).width
+      if(widths.size>=512) widths.clear()
+      widths.set(key,measured)
+    }
     ctx.translate(x,y+size*.05)
     if (measured>max) ctx.scale(max/measured,1)
     if (outline) {ctx.lineWidth=outline; ctx.strokeStyle=ink; ctx.strokeText(String(str),0,0)}
@@ -185,9 +226,22 @@ function createPaint(ctx, platform, buttons) {
       text(skin.name.slice(0,1),x,y,r*.72,ink,r)
     }
   }
+  const colors=['#23dafa','#ff419f','#b166ff','#ff7844','#ffd03e','#48e790']
   function token(x,y,r,kind='token',i=0) {
+    const basic=kind==='token'||kind==='gem'
+    const variant=basic?i%6:0
+    if(platform.surface && (kind!=='bolt'||load('bolt'))) {
+      const bitmap=sprite(kind+variant,basic?48:128,()=>paintToken(0,0,basic?12:32,kind,variant))
+      if (bitmap) {
+        ctx.drawImage(bitmap,x-2*r,y-2*r,4*r,4*r)
+        return
+      }
+    }
+    paintToken(x,y,r,kind,i)
+  }
+  function paintToken(x,y,r,kind,i) {
     if (kind==='gem') {
-      const color=['#23dafa','#ff419f','#b166ff','#ff7844','#ffd03e','#48e790'][i%6]
+      const color=colors[i%6]
       const n=[4,4,5,6,3,6][i%6], angle=i%6===0?Math.PI/4:0
       const vertices=[]
       for(let k=0;k<n;k++) {
@@ -195,7 +249,7 @@ function createPaint(ctx, platform, buttons) {
         vertices.push(x+r*Math.sin(a),y-r*Math.cos(a))
       }
       disk(x,y,r*1.5,color+'16',null)
-      line(vertices,.7,'#ffffffaa',color)
+      line(vertices,r*.13,'#ffffffaa',color)
       line([x,y,vertices[0],vertices[1],vertices[2],vertices[3]],0,null,'#ffffff6e')
       line([x,y,vertices[2],vertices[3],vertices[4],vertices[5]],0,null,'#2415473d')
       return
@@ -236,6 +290,26 @@ function createPaint(ctx, platform, buttons) {
       if (progress>0) line([x-w*.36,base,x+w*(progress-.5)*.72,base],2,mint)
     }
   }
-  return {ctx,ink,white,mint,violet,coral,muted,border,panel,frame,sky,glass,layer,path,line,disk,box,button,hit,text,icon,image,ball,token,modelTag}
+  function skillFace(id,x,y,r,color,active,locked) {
+    const tint=locked?'#82959c':color
+    const bitmap=sprite(id+(locked?'off':active?'on':'idle'),224,()=>paintSkill(id,0,0,72,tint,active,locked))
+    if (bitmap) ctx.drawImage(bitmap,x-r*112/72,y-r*112/72,r*224/72,r*224/72)
+    else paintSkill(id,x,y,r,tint,active,locked)
+  }
+  function paintSkill(id,x,y,r,tint,active,locked) {
+    ctx.save()
+    ctx.shadowBlur=active?21:9
+    ctx.shadowColor=tint+'96'
+    disk(x,y,r,'#111921eb',tint,r*(active ? .074 : .05))
+    ctx.restore()
+    const surface=ctx.createLinearGradient(x,y-r,x,y+r)
+    surface.addColorStop(0,tint+'9e')
+    surface.addColorStop(.28,tint+'36')
+    surface.addColorStop(.78,tint+'12')
+    surface.addColorStop(1,tint+'73')
+    disk(x,y,r*.975,surface,null)
+    icon(id,x,y,r*(active?1.21:1.08),locked?muted:tint)
+  }
+  return {ctx,ink,white,mint,violet,coral,muted,border,panel,frame,sky,glass,layer,path,line,disk,box,button,hit,text,icon,image,ball,token,modelTag,skillFace,thorn,get version(){return version}}
 }
 if (typeof module !== 'undefined') module.exports = createPaint

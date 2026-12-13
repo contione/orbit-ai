@@ -130,7 +130,7 @@ function squareMesh(p,w,h,cx,cy,zoom) {
 }
 
 function spikes(p,g,visible,zoom,reduced) {
-  const {ctx,image,disk,line}=p
+  const {ctx,disk,line}=p
   const t=reduced?0:120-g.time
   for (const s of g.spikes) {
     if(!visible(s,s.r+28)) continue
@@ -152,9 +152,7 @@ function spikes(p,g,visible,zoom,reduced) {
     ctx.save()
     ctx.translate(s.x,s.y)
     ctx.rotate(t*.08+s.y)
-    ctx.shadowBlur=13
-    ctx.shadowColor=danger?'#f97238':'#90ec3699'
-    if(!image('spike',0,0,r*2.17)) disk(0,0,r*.82,'#83da28','#c3ff61',3)
+    p.thorn(r,danger)
     ctx.restore()
   }
   for(const e of g.effects) {

@@ -80,8 +80,9 @@ function createPaint(ctx, platform, buttons) {
         disk(4,-3,6.4,'#c896ff88',ink,1.5)
         break
       case 'eject':
-        stroke([-5,-4,-9,-2,-9,6,0,11,9,6,9,-2,5,-4])
-        line([0,2,0,-10,-4,-6,0,-10,4,-6],2.6,ink)
+        disk(6,0,5.6,ink,null)
+        disk(-4,0,2.9,ink,null)
+        disk(-10,0,1.55,ink,null)
         break
       case 'grid':
         stroke([-10,-7,-5,-8,0,-6,5,-8,10,-7,10,7,5,6,0,8,-5,6,-10,7,-10,-7])
@@ -100,9 +101,11 @@ function createPaint(ctx, platform, buttons) {
       case 'close':
         stroke([-7,-7,7,7]); stroke([7,-7,-7,7]); break
       case 'sound':
+      case 'listen':
       case 'muted':
         stroke([-10,-4,-6,-4,0,-9,0,9,-6,4,-10,4,-10,-4])
-        if (key==='muted') {stroke([5,-3,11,3]);stroke([11,-3,5,3])}
+        if (key==='listen') line([5,-4,11,0,5,4],1.4,mint,mint)
+        else if (key==='muted') {stroke([5,-3,11,3]);stroke([11,-3,5,3])}
         else for(const r of [6,11]) {
           ctx.beginPath();ctx.arc(-1,0,r,-.77,.77);path(null,ink,2.4)
         }
@@ -183,6 +186,20 @@ function createPaint(ctx, platform, buttons) {
     }
   }
   function token(x,y,r,kind='token',i=0) {
+    if (kind==='gem') {
+      const color=['#23dafa','#ff419f','#b166ff','#ff7844','#ffd03e','#48e790'][i%6]
+      const n=[4,4,5,6,3,6][i%6], angle=i%6===0?Math.PI/4:0
+      const vertices=[]
+      for(let k=0;k<n;k++) {
+        const a=angle+k*2*Math.PI/n
+        vertices.push(x+r*Math.sin(a),y-r*Math.cos(a))
+      }
+      disk(x,y,r*1.5,color+'16',null)
+      line(vertices,.7,'#ffffffaa',color)
+      line([x,y,vertices[0],vertices[1],vertices[2],vertices[3]],0,null,'#ffffff6e')
+      line([x,y,vertices[2],vertices[3],vertices[4],vertices[5]],0,null,'#2415473d')
+      return
+    }
     if (kind==='token') {
       const color=palette[i%palette.length]
       disk(x,y,r*1.95,color+'0f',null)

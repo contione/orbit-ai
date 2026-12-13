@@ -13,6 +13,13 @@ const standalone=()=>navigator.standalone || installed.matches
 const canFull=()=>Boolean((root.requestFullscreen && document.fullscreenEnabled!==false) ||
   (root.webkitRequestFullscreen && document.webkitFullscreenEnabled!==false))
 let triedAuto=false,noticeTimer
+function toast(message) {
+  notice.textContent=message
+  notice.hidden=false
+  clearTimeout(noticeTimer)
+  noticeTimer=setTimeout(()=>{notice.hidden=true},2100)
+}
+const effects=createGameSound(toast)
 function explainFullscreen() {
   const apple=/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)
   notice.textContent=apple?'用 Safari 打开，点「分享」→「添加到主屏幕」，再从桌面图标启动。':'当前浏览器未开启全屏。请在系统浏览器中打开，或从浏览器菜单添加到主屏幕。'
@@ -36,7 +43,7 @@ async function fullscreen(auto) {
   }
 }
 const host={
-  fullscreen,
+  fullscreen, effects, toast,
   fullLabel:()=>inFull()?'退出全屏':standalone()?null:canFull()?'进入全屏':'全屏说明',
   canvas, base:'mini/', font:'"Segoe UI", "Microsoft YaHei", sans-serif', nativeInput:true, reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,
   touch:matchMedia('(pointer: coarse)').matches,
@@ -72,7 +79,10 @@ const host={
           const skill=['dash','split','eject'].includes(b.id)
           if (skill) el.onpointerdown=pressGame
           // Assistive technology and keyboard clicks have no physical down event.
-          el.onclick=e=>{if(!skill || e.detail===0) game.act(b.id)}
+          el.onclick=e=>{
+            if(b.id==='start') notice.hidden=true
+            if(!skill || e.detail===0) game.act(b.id)
+          }
           nav.append(el)
         }
         Object.assign(el.style,{left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'})
@@ -120,7 +130,9 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas)
 for(const name of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(name,resize)
 window.onresize=resize
 window.onblur=game.hide
-document.onvisibilitychange=()=>{if(document.hidden) game.hide()}
+document.onvisibilitychange=()=>{
+  if(document.hidden) {game.hide();effects.stop()}
+}
 window.onkeydown=e=>{
   if(e.target.tagName==='INPUT' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
   if(e.target.tagName==='BUTTON' && (e.code==='Enter'||e.code==='Space') && game.state.screen!=='play') return

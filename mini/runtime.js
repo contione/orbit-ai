@@ -5,7 +5,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
   let saved={}
   try {saved=JSON.parse(platform.load()||'{}') || {}} catch {}
   const s={
-    skins,skin:skins.find(a=>a.id===saved.id)||skins[0],
+    skins,skin:skins.find(a=>a.id===saved.id)||skins[0],map:saved.map==='space'?'space':'grid',
     name:typeof saved.name==='string'?saved.name:'',sound:saved.sound!==false,
     scores:Array.isArray(saved.scores)?saved.scores.filter(r=>r && Number.isFinite(r.peak)).slice(0,5):[],
     query:'',changedAt:-1,nativeInput:platform.nativeInput,ejectPointer:null,
@@ -14,10 +14,15 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
   let lag=0,tipEnd=0,audio,lastEvent
   const keys=new Set()
   function save() {
-    try {platform.save(JSON.stringify({id:s.skin.id,name:s.name,sound:s.sound,scores:s.scores}))} catch {}
+    try {platform.save(JSON.stringify({id:s.skin.id,name:s.name,sound:s.sound,scores:s.scores,map:s.map}))} catch {}
   }
   function chime(hz=540) {
     if (!s.sound) return
+    if (platform.effects) {
+      const clip=hz===760?'ready':hz===245?'eject':hz===680?'token':hz===130?'spike':hz>=870?'burst':'tap'
+      platform.effects.play(clip)
+      return
+    }
     try {
       if (!audio) audio=platform.audio()
       if (audio.state==='suspended') audio.resume()
@@ -41,6 +46,10 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
   }
   function render() {
     buttons.length=0
+    const audioStatus=platform.effects?.status()
+    s.audible=s.sound && (!platform.effects || audioStatus==='ready')
+    s.soundLabel=s.audible?'关闭音效':audioStatus==='blocked'?'重试播放':'开启音效'
+    s.soundIcon=s.audible?'sound':s.sound && audioStatus==='pending'?'listen':'muted'
     s.fullLabel=platform.fullLabel?.()
     if (s.game) field(p,s,platform)
     else lobby(p,s,platform)
@@ -58,6 +67,8 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     lag=0
   }
   function start() {
+    // Start media in the gesture before the browser consumes it for fullscreen.
+    chime(760)
     if (platform.touch) platform.fullscreen?.(true)
     const rest=skins.filter(a=>a!==s.skin)
     for(let i=rest.length-1;i>0;i--) {
@@ -89,7 +100,20 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       go('lobby')
     } else if (cmd==='group') {s.group=Number(arg);s.page=0}
     else if (cmd==='next'||cmd==='previous') s.page=(s.page+s.pages+(cmd==='next'?1:-1))%s.pages
-    else if (cmd==='sound') {s.sound=!s.sound;save()}
+    else if (cmd==='map') {s.map=s.map==='grid'?'space':'grid';save()}
+    else if (cmd==='sound') {
+      s.sound=!s.audible
+      if (s.sound) {
+        if(platform.effects) platform.effects.play('ready',true)
+        else chime(760)
+      } else {
+        platform.effects?.stop()
+        platform.toast?.('音效已关闭')
+      }
+      save()
+      render()
+      return
+    }
     else if (cmd==='home'||cmd==='back') {s.game=null;s.camera=null;go('lobby')}
     else if (cmd==='nickname') platform.edit(s.name,10)
     else if (cmd==='search') platform.edit(s.query,32)
@@ -104,7 +128,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
         return
       }
     } else if (['pause','help','scores'].includes(cmd)) go(cmd)
-    chime(cmd==='start'?760:cmd==='eject'?245:cmd==='dash'?870:440)
+    if(cmd!=='start') chime(cmd==='eject'?245:cmd==='dash'?870:440)
     render()
   }
   function tick(dt) {
@@ -132,7 +156,10 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
         lag-=1/60
       }
       const e=g.feedback[g.feedback.length-1]
-      if (e && lastEvent!==e) {lastEvent=e;if(e.kind!=='eject') chime(e.kind==='token'?680:940)}
+      if (e && lastEvent!==e) {
+        lastEvent=e
+        if(e.kind!=='eject') chime(e.kind==='token'?680:e.kind==='spike'?130:940)
+      }
       if (g.end) {
         s.scores.push({name:g.me.name,id:s.skin.id,rank:g.rank,peak:g.peak})
         s.scores.sort((a,b)=>b.peak-a.peak || a.rank-b.rank)

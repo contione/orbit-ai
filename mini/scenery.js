@@ -1,6 +1,5 @@
-// Everything here is decorative. Travel is measured in world units, so
-// scenery won't drift when a pilot is still or a match is paused.
-function scenery(p,s,zoom,cx,cy,reduced) {
+// Keep scenery and visual effects anchored to world coordinates.
+function space(p,s,zoom,cx,cy,reduced) {
   const {ctx,image,line,disk,box}=p
   const {w,h,game:g}=s
   const {size,me}=g
@@ -45,7 +44,19 @@ function scenery(p,s,zoom,cx,cy,reduced) {
     disk(x,y,i%5?.65:1.2,'#ccdfff',null)
   }
   ctx.restore()
+}
 
+function scenery(p,s,zoom,cx,cy,reduced) {
+  const {ctx,line,box}=p
+  const size=s.game.size,{w,h}=s
+  if(s.map==='grid') {
+    const light=ctx.createLinearGradient(0,0,w,h)
+    light.addColorStop(0,'#212729')
+    light.addColorStop(.53,'#292e31')
+    light.addColorStop(1,'#191f25')
+    ctx.fillStyle=light
+    ctx.fillRect(0,0,w,h)
+  } else space(p,s,zoom,cx,cy,reduced)
   const right=cx+size*zoom,bottom=cy+size*zoom
   const x1=Math.max(0,cx),y1=Math.max(0,cy)
   const x2=Math.min(w,right),y2=Math.min(h,bottom)
@@ -53,6 +64,8 @@ function scenery(p,s,zoom,cx,cy,reduced) {
   // Clip all grid segments, including edge cells, to the true play area.
   box((cx+right)/2,(cy+bottom)/2,size*zoom,size*zoom,0,null,0)
   ctx.clip()
+  if(s.map==='grid') squareMesh(p,w,h,cx,cy,zoom)
+  else {
   const r=42*zoom, pitch=r*Math.sqrt(3)
   const minI=Math.floor((x1-cx)/(1.5*r))-1, maxI=Math.ceil((x2-cx)/(1.5*r))+1
   const minJ=Math.floor((y1-cy)/pitch)-1, maxJ=Math.ceil((y2-cy)/pitch)+1
@@ -72,6 +85,7 @@ function scenery(p,s,zoom,cx,cy,reduced) {
   ctx.fillStyle='#aceaef63'
   for(let i=minI;i<=maxI;i++) for(let j=minJ;j<=maxJ;j++) {
     if ((i*17+j*23)%5===0) ctx.fillRect(cx+(1.5*i-1)*r-1,cy+(j+(i&1)*.5)*pitch-1,2,2)
+  }
   }
   ctx.restore()
   if(x1===0 && y1===0 && x2===w && y2===h) return
@@ -100,6 +114,64 @@ function scenery(p,s,zoom,cx,cy,reduced) {
   ctx.restore()
 }
 
+function squareMesh(p,w,h,cx,cy,zoom) {
+  const {ctx}=p
+  const step=zoom*(zoom<.67?48:24)
+  const dx=cx%step,dy=cy%step
+  ctx.beginPath()
+  for(let x=dx;x<w;x+=step) {ctx.moveTo(x,0);ctx.lineTo(x,h)}
+  for(let y=dy;y<h;y+=step) {ctx.moveTo(0,y);ctx.lineTo(w,y)}
+  p.path(null,'#bbd5e21c',.9)
+  const unit=step*6
+  ctx.fillStyle='#c8e5f34a'
+  for(let x=cx%unit;x<w;x+=unit) for(let y=cy%unit;y<h;y+=unit) {
+    ctx.fillRect(x-1.25,y-1.25,2.5,2.5)
+  }
+}
+
+function spikes(p,g,visible,zoom,reduced) {
+  const {ctx,image,disk,line}=p
+  const t=reduced?0:120-g.time
+  for (const s of g.spikes) {
+    if(!visible(s,s.r+28)) continue
+    if(s.cooldown>0) {
+      if(s.cooldown<2) {
+        disk(s.x,s.y,s.r*.85,null,'#b6f86e77',1.5/zoom)
+        disk(s.x,s.y,s.r*(1-s.cooldown/2)*.85,'#bdff4722',null)
+      }
+      continue
+    }
+    const danger=g.me.cells.length<=5 && !g.me.spikeGuard &&
+      g.me.cells.some(c=>c.mass>=g.spikeThreshold && Math.hypot(c.x-s.x,c.y-s.y)<s.r+g.radius(c.mass)+175)
+    const pulse=Math.sin(t*7+s.x)
+    const r=s.r
+    if(danger) {
+      disk(s.x,s.y,r+10+pulse*3,'#ff62502e','#ff7c53',2/zoom)
+      disk(s.x,s.y,r+16+pulse*4,null,'#ff714d80',1/zoom)
+    }
+    ctx.save()
+    ctx.translate(s.x,s.y)
+    ctx.rotate(t*.08+s.y)
+    ctx.shadowBlur=13
+    ctx.shadowColor=danger?'#f97238':'#90ec3699'
+    if(!image('spike',0,0,r*2.17)) disk(0,0,r*.82,'#83da28','#c3ff61',3)
+    ctx.restore()
+  }
+  for(const e of g.effects) {
+    if(!visible(e,220)) continue
+    const u=1-e.life/.65
+    ctx.save()
+    ctx.globalAlpha=1-u
+    disk(e.x,e.y,reduced?55:45+u*128,'#bafd4518','#c8ff87',3)
+    if(!reduced) for(let i=0;i<24;i++) {
+      const dx=Math.cos(i*2.4),dy=Math.sin(i*2.4),d=48+(1-(1-u)**3)*(57+i%4*24)
+      const x=e.x+d*dx,y=e.y+d*dy
+      line([x+dx*17,y+dy*17,x-dy*4,y+dx*4,x+dy*4,y-dx*4],1,'#e1ffac',i%2?'#8fe633':'#d7ff63')
+    }
+    ctx.restore()
+  }
+}
+
 function radar(p,g,x,y,r) {
   const {disk,line,ctx,mint,coral}=p
   const {me,order}=g
@@ -120,4 +192,4 @@ function radar(p,g,x,y,r) {
   disk(0,0,3,mint,'#fff',1)
   ctx.restore()
 }
-if(typeof module!=='undefined') module.exports={scenery,radar}
+if(typeof module!=='undefined') module.exports={scenery,radar,spikes}

@@ -3,7 +3,7 @@ function drawPanel(p,s,buttons) {
   const {ctx,white,panel,violet,mint,border,box,text,button,hit,ball,image,layer}=p
   const titles={gallery:'球球图鉴',scores:'本地战绩',help:'怎么玩',pause:'暂停中',over:'本局结算'}
   const tall=screen==='gallery', width=tall?532:404
-  const height=tall?705:screen==='pause'?(s.fullLabel?366:306):466
+  const height=tall?705:screen==='pause'?(s.fullLabel?434:372):screen==='help'?526:466
   const scale=Math.min((w-26)/width,(h-top-28)/height,1.25)
   buttons.length=0
   ctx.fillStyle='#00041acc';ctx.fillRect(0,0,w,h)
@@ -53,19 +53,23 @@ function drawPanel(p,s,buttons) {
         ['胜负','两分钟内争夺 Token 榜首，被吞噬即出局。'],
         ['移动','拖动摇杆，或用鼠标、WASD、方向键。'],
         ['吞噬','吸入 Token 成长，高出对方 20% 可吞噬。'],
-        ['吐出','满 32 可吐 10，长按连吐。截获可刷新加速。'],
-        ['加速','点加速或按空格冲刺，扩大吸附范围。'],
-        ['分裂','满 80 Token 按 E 分裂，6 秒自动合体。']
+        ['吐出','单球满 32 后按 Q 吐出 10，长按可连吐。','eject'],
+        ['加速','按空格冲刺，截获对手吐出的包可重置。','dash'],
+        ['分裂','满 80 Token 按 E 分裂，6 秒自动合体。','split'],
+        ['刺球','单球满 150 撞刺分成 4 份，8 秒合体。','spike']
       ]
-      tips.forEach(([label,str],i)=>{
-        const y=90+i*43
+      tips.forEach(([label,str,symbol],i)=>{
+        const y=96+i*44
         box(-147,y,61,32,10,i%2?'#352869':'#104458',1,i%2?violet:mint)
-        text(label,-147,y,15);text(str,-103,y,15,white,285,'left',700)
+        text(label,-147,y,15)
+        if(symbol==='spike') image('spike',-96,y,29)
+        else if(symbol) p.icon(symbol,-96,y,22,symbol==='dash'?mint:symbol==='split'?violet:p.coral)
+        text(str,symbol?-77:-103,y,15,white,symbol?256:285,'left',600)
       })
-      p.token(-159,357,16);text('+2',-120,357,16)
-      p.token(-57,357,16,'gold');text('+20',-13,357,16)
-      p.token(57,357,16,'bolt');text('极速 4 秒',125,357,16)
-      button('back','知道了',0,418,300,49,mint)
+      p.token(-159,416,13,s.map==='grid'?'gem':'token');text('+2',-120,416,16)
+      p.token(-57,416,16,'gold');text('+20',-13,416,16)
+      p.token(57,416,16,'bolt');text('极速 4 秒',125,416,16)
+      button('back','知道了',0,477,300,49,mint)
     } else if(screen==='scores') {
       if (!s.scores.length) {
         image('crown',0,170,114,87)
@@ -86,8 +90,9 @@ function drawPanel(p,s,buttons) {
       p.token(-97,100,13,'gold')
       text(Math.round(game.me.mass)+' Token    第 '+game.rank+' 名',14,100,19)
       button('resume','继续游戏',0,167,305,56,mint,'',23)
-      if (s.fullLabel) button('fullscreen',s.fullLabel,0,235,305,48)
-      button('home','放弃本局，返回大厅',0,s.fullLabel?299:241,305,49)
+      button('map',s.map==='grid'?'地图 · 方格   ⇄   切换星云':'地图 · 星云   ⇄   切换方格',0,235,305,48)
+      if (s.fullLabel) button('fullscreen',s.fullLabel,0,299,305,48)
+      button('home','放弃本局，返回大厅',0,s.fullLabel?365:303,305,49)
     } else {
       ball(skin,0,124,43)
       if (game.rank===1) image('crown',0,78,46,35)

@@ -11,7 +11,7 @@ function drawLobby(p,s,platform) {
   const bh=Math.min(43,bar*.72,w/9.5)
   box(w/2,top+bar/2,w,bar,0,'#060d23d9',0)
   p.line([0,top+bar,w,top+bar],1,'#3b598d')
-  const actions=[['scores','本地战绩','trophy'],['sound',s.sound?'关闭音效':'开启音效',s.sound?'sound':'muted'],['help','玩法说明','help']]
+  const actions=[['scores','本地战绩','trophy'],['sound',s.soundLabel,s.soundIcon],['help','玩法说明','help']]
   if(s.fullLabel) actions.unshift(['fullscreen',s.fullLabel,s.fullLabel==='退出全屏'?'exitFull':'fullscreen'])
   const logoWidth=Math.min(bar*2.74,w-30-actions.length*(bh+12))
   image('orbit',12+logoWidth/2,top+bar/2,logoWidth,logoWidth*.21)

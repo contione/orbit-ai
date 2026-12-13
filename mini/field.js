@@ -1,4 +1,4 @@
-const worldMap=typeof module!=='undefined'?require('./scenery'):{scenery,radar}
+const worldMap=typeof module!=='undefined'?require('./scenery'):{scenery,radar,spikes}
 
 function drawField(p,s,platform) {
   const {ctx,ink,white,mint,coral,muted,panel,box,button,image,ball,disk,line,text,token,glass}=p
@@ -32,7 +32,7 @@ function drawField(p,s,platform) {
   for (let i=g.food.length-1;i>=0;i--) {
     const f=g.food[i]
     if(!visible(f,27)) continue
-    if (f.kind==='token') token(f.x,f.y,Math.min(10,Math.max(4.3,3.8/zoom))*(.88+(i%4)*.075),f.kind,f.color)
+    if (f.kind==='token') token(f.x,f.y,Math.min(10,Math.max(5,4.4/zoom))*(.88+(i%4)*.075),s.map==='grid'?'gem':f.kind,f.color)
     else {
       if (f.owner && f.age<.6) {
         line([f.x-f.vx*.13,f.y-f.vy*.13,f.x,f.y],11,'#ff876145')
@@ -41,8 +41,15 @@ function drawField(p,s,platform) {
       token(f.x,f.y+Math.sin(t*4)*1.6,Math.max(16,11/zoom),f.kind)
     }
   }
+  worldMap.spikes(p,g,visible,zoom,platform.reduced)
   for (let j=order.length-1;j>=0;j--) {
     const a=order[j]
+    if(a.merge>0 && a.merge<1.3 && !platform.reduced) {
+      for (const c of a.cells) {
+        line([a.x,a.y,c.x,c.y],7,'#4fe8fb2a')
+        line([a.x,a.y,c.x,c.y],1.5,'#85fffba9')
+      }
+    }
     for (const c of a.cells) {
       const r=g.radius(c.mass)
       if (!visible(c,r+45)) continue
@@ -59,7 +66,8 @@ function drawField(p,s,platform) {
       if (a.shield) disk(c.x,c.y,r+5,null,'#6cabffe0',1.4/zoom)
       else if (threat) disk(c.x,c.y,r+4,null,'#ff7658',2/zoom)
       ball(a.skin,c.x,c.y,r,a===me?'mint':threat?'rose':a.skin.id.length%2?'blue':'violet')
-      if (j===0) image('crown',c.x,c.y-r-9,27,20)
+      if (j===0 && c===a.cells[0]) image('crown',c.x,c.y-r-9,27,20)
+      if(a.cells.length>1 && c!==a.cells[0]) continue
       const label=a.name+(a===me?' (我)':'')
       const fs=compact?13:16
       const ly=c.y+r+(fs+3)/zoom
@@ -117,7 +125,7 @@ function drawField(p,s,platform) {
   line([start,barY,start+(end-start)*g.time/120,barY],compact?4:6,sec<=10?coral:mint)
   const pad=w<360?25:33
   button('pause','暂停',w-pad,y,41,41,panel,'pause')
-  if (w>=330) button('sound',s.sound?'关闭音效':'开启音效',w-pad-52,y,41,41,panel,s.sound?'sound':'muted')
+  button('sound',s.soundLabel,w-pad-48,y,41,41,panel,s.soundIcon)
   const status=s.tip || (me.shield?'保护中 '+Math.ceil(me.shield)+'s':me.haste?'极速 '+Math.ceil(me.haste)+'s':'')
   if (compact) {
     const stat=Math.min(120,w*.31),sx=stat/2+10
@@ -165,50 +173,36 @@ function drawField(p,s,platform) {
 function drawSkills(p,s,platform) {
   const {w,h,game:g}=s
   const {me}=g
-  const {text,icon,line,box,disk,white,mint,violet,coral,muted}=p
-  const mobile=platform.touch || w<850 || h<580
-  const step=mobile?Math.min(84,w*.241):Math.min(128,(w-315)/3)
-  const height=mobile?64:94
-  const buttonW=height
-  const baseline=h-(mobile?76:90)
-  const right=w-(mobile?step*.5+13:0)
-  const stacked=mobile && w<480
+  const {icon,line,disk,white,mint,violet,coral,muted}=p
+  const scale=Math.min(w/360,h/360,platform.touch?1:1.22)
   const controls=[
-    ['dash','加速','Space',mint,me.cooldown/4,me.boost?'冲刺中':me.cooldown?Math.max(.1,me.cooldown).toFixed(1)+'s':'吸附冲刺'],
-    ['split','分裂','E',violet,me.merge/6,me.merge?Math.ceil(me.merge)+'s 合体':me.mass<80?'需要 80':'6 秒合体'],
-    ['eject','吐出','Q',coral,me.ejectWait/.32,!me.cells.some(c=>c.mass>=32)?'需要 32':s.ejectPointer!==null?'连吐中':'长按连吐']
+    ['dash','加速','Space',mint,me.cooldown/4,false,53,61,36],
+    ['split','分裂','E',violet,me.merge/me.mergeTime,me.mass<80,128,86,29],
+    ['eject','吐出','Q',coral,me.ejectWait/.32,!me.cells.some(c=>c.mass>=32),55,141,29]
   ]
-  controls.forEach(([id,label,key,color,cool,info],i)=>{
-    const x=mobile?right-(i===0?step:i===2&&!stacked?step*2:0):w/2+(i-1)*step
-    const y=baseline-(stacked&&i===2?71:0)
-    const locked=info.startsWith('需要')
-    const active=p.frame.hover===id || info==='连吐中'
-    p.hit(id,label+(platform.touch?'':' '+key),x,y,buttonW,height)
-    const tint=locked?'#657797':color
-    const r=height/2
+  controls.forEach(([id,label,key,color,cool,locked,dx,dy,radius])=>{
+    const x=w-dx*scale,y=h-dy*scale,r=radius*scale
+    const held=id==='eject' && s.ejectPointer!==null
+    const active=p.frame.hover===id || held || (id==='dash' && me.boost>0)
+    p.hit(id,label+(platform.touch?'':' '+key),x,y,r*2,r*2)
+    const tint=locked?'#82959c':color
     const ctx=p.ctx
     ctx.save()
-    ctx.shadowBlur=active?22:11
-    ctx.shadowColor=tint+'b0'
-    disk(x,y,r,p.ink,tint,2)
+    ctx.shadowBlur=active?21:9
+    ctx.shadowColor=tint+'96'
+    disk(x,y,r,'#111921eb',tint,active?2.4:1.5)
     ctx.restore()
     const surface=ctx.createLinearGradient(x,y-r,x,y+r)
-    surface.addColorStop(0,tint+'ba')
-    surface.addColorStop(.28,tint+'52')
-    surface.addColorStop(.78,tint+'27')
-    surface.addColorStop(1,tint+'98')
+    surface.addColorStop(0,tint+'9e')
+    surface.addColorStop(.28,tint+'36')
+    surface.addColorStop(.78,tint+'12')
+    surface.addColorStop(1,tint+'73')
     disk(x,y,r-1,surface,null)
-    icon(id,x,y-r*.32,r*.77,locked?muted:color)
-    const desc=cool || locked || info==='连吐中'?info:label
-    text(desc,x,y+r*.42,mobile?13:17,white,buttonW-13)
+    icon(id,x,y,r*(active?1.21:1.08),locked?muted:color)
     if(cool>0) {
       ctx.beginPath()
       ctx.arc(x,y,r-3,-Math.PI/2,Math.PI*(1.5-2*cool))
       p.path(null,white,2)
-    }
-    if(!mobile) {
-      box(x,y+67,key==='Space'?68:32,25,6,p.panel,1,p.border)
-      text(key,x,y+67,14)
     }
   })
   if (platform.touch) {

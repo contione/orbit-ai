@@ -8,6 +8,19 @@ function createArena(skins, name, random = Math.random) {
   const pilots = []
   const food = []
   const feedback = []
+  const spikes=[],effects=[]
+  const spikeThreshold=150
+  // Keep two landmarks close to the spawn and distribute the rest across lanes.
+  function placeSpike(x,y) {
+    spikes.push({x,y,r:58,cooldown:0})
+  }
+  placeSpike(1320,1450)
+  placeSpike(1750,1340)
+  for(let row=0;row<7;row++) for(let col=0;col<7;col++) {
+    const x=210+col*427+Math.sin(row*7+col*23)*77
+    const y=210+row*427+Math.cos(row*17+col*3)*71
+    if(Math.hypot(x-1500,y-1500)>330 && spikes.every(s=>Math.hypot(x-s.x,y-s.y)>290)) placeSpike(x,y)
+  }
   // Index once per fixed tick instead of scanning every token for each cell.
   // Reuse buckets and their backing arrays. Moving a token updates its bucket
   // immediately so the next pilot can collect it in this same tick.
@@ -66,6 +79,7 @@ function createArena(skins, name, random = Math.random) {
   }
   const game = {
     pilots, food, size, radius, feedback, step, dash, split, eject,
+    spikes,effects,spikeThreshold,
     collected:0, spent:0, stolen:0,
     time: 120, kills: 0, peak: 100, rank: 1, end: '', order: []
   }
@@ -83,7 +97,7 @@ function createArena(skins, name, random = Math.random) {
     const mass = !p.bot ? 100 : Math.round(34 + random() * (first ? 96 : 64))
     Object.assign(p, {
       x, y, mass, cells:[{x,y,mass,vx:0,vy:0}], shield: p.bot ? (first ? 3 : 2) : 7,
-      dx:0, dy:0, aimX:1, aimY:0, cooldown:0, boost:0, merge:0,
+      dx:0, dy:0, aimX:1, aimY:0, cooldown:0, boost:0, merge:0, mergeTime:6, spikeGuard:0,
       think: random() * .25, haste:0, burstLabel:0, ejectWait:0
     })
   }
@@ -164,6 +178,7 @@ function createArena(skins, name, random = Math.random) {
     p.cells.push({x:clamp(c.x+p.aimX*r,r), y:clamp(c.y+p.aimY*r,r),
       mass:c.mass, vx:p.aimX*1260, vy:p.aimY*1260})
     p.merge = 6
+    p.mergeTime=6
     return true
   }
 
@@ -209,8 +224,36 @@ function createArena(skins, name, random = Math.random) {
     if (mass) {p.x=x/mass; p.y=y/mass}
   }
 
+  function touchSpike(p) {
+    if (p.spikeGuard || p.cells.length>5) return
+    for (const c of p.cells) {
+      if (c.mass<spikeThreshold) continue
+      for (const spike of spikes) {
+        if (spike.cooldown || Math.abs(c.x-spike.x)>radius(c.mass)+spike.r ||
+          distance(c,spike)>radius(c.mass)+spike.r*.82) continue
+        const mass=c.mass/4,r=radius(mass)
+        const direction=Math.atan2(p.aimY,p.aimX)+Math.PI/4
+        const parts=[]
+        for(let i=0;i<4;i++){
+          const angle=direction+i*Math.PI/2
+          const dx=Math.cos(angle),dy=Math.sin(angle)
+          parts.push({x:clamp(c.x+r*dx,r),y:clamp(c.y+r*dy,r),vx:dx*725,vy:dy*725,mass})
+        }
+        p.cells.splice(p.cells.indexOf(c),1,...parts)
+        p.merge=p.mergeTime=8
+        p.spikeGuard=1
+        p.boost=p.burstLabel=0
+        spike.cooldown=12
+        effects.push({x:spike.x,y:spike.y,life:.65})
+        center(p)
+        if (p===me) emit(c,'触刺 · 分裂 ×4','spike')
+        return
+      }
+    }
+  }
+
   function move(p,dt) {
-    for (const k of ['shield','merge','boost','cooldown','haste','burstLabel','ejectWait']) p[k]=Math.max(0,p[k]-dt)
+    for (const k of ['shield','merge','boost','cooldown','haste','burstLabel','ejectWait','spikeGuard']) p[k]=Math.max(0,p[k]-dt)
     if (p.bot && (p.think-=dt)<=0) plan(p)
     const speed = (p.bot ? 140 : 205)*Math.pow(100/p.mass,.19)*(p.haste ? 1.45 : 1)
     const burst = p.boost>0
@@ -265,21 +308,26 @@ function createArena(skins, name, random = Math.random) {
       }
     }
     center(p)
-    if (p.cells.length===2) {
-      const [a,b]=p.cells
-      if (!p.merge) {
-        p.cells=[{x:p.x,y:p.y,mass:p.mass,vx:0,vy:0}]
+    if (p.cells.length>1) {
+      if (p.merge<1e-7) {
+        const r=radius(p.mass)
+        p.merge=0
+        p.cells=[{x:clamp(p.x,r),y:clamp(p.y,r),mass:p.mass,vx:0,vy:0}]
         if (p===me) emit(p,'合体！','merge')
-      } else {
-        const d=distance(a,b) || .01
-        const offset=(radius(a.mass)+radius(b.mass)-d)*Math.min(1,p.merge*4)
-        if (offset>0) {
-          const dx=(b.x-a.x)/d*offset, dy=(b.y-a.y)/d*offset
+      } else for(let i=0;i<p.cells.length;i++) {
+        for(let j=i+1;j<p.cells.length;j++){
+          const a=p.cells[i],b=p.cells[j]
+          const d=distance(a,b)
+          const offset=(radius(a.mass)+radius(b.mass))*Math.min(1,p.merge*2)-d
+          if (offset<=0) continue
+          const dx=(d?(b.x-a.x)/d:1)*offset, dy=(d?(b.y-a.y)/d:0)*offset
           a.x=clamp(a.x-dx/2,radius(a.mass)); a.y=clamp(a.y-dy/2,radius(a.mass))
           b.x=clamp(b.x+dx/2,radius(b.mass)); b.y=clamp(b.y+dy/2,radius(b.mass))
         }
       }
+      center(p)
     }
+    touchSpike(p)
   }
 
   function collide() {
@@ -293,7 +341,7 @@ function createArena(skins, name, random = Math.random) {
             if (c.mass<other.mass*1.2 || distance(c,other)>radius(c.mass)-radius(other.mass)*.22) continue
             c.mass+=other.mass*.8
             q.cells.splice(i,1)
-            q.merge=0
+            if (q.cells.length<2) q.merge=0
             center(p)
             center(q)
             if (p===me) {
@@ -313,6 +361,8 @@ function createArena(skins, name, random = Math.random) {
   function step(dt,dx=0,dy=0) {
     if (game.end) return
     game.time=Math.max(0,game.time-dt)
+    for(const spike of spikes) spike.cooldown=Math.max(0,spike.cooldown-dt)
+    for(let i=effects.length-1;i>=0;i--) if((effects[i].life-=dt)<=0) effects.splice(i,1)
     for (let i=feedback.length-1;i>=0;i--) {
       if ((feedback[i].life-=dt)<=0) feedback.splice(i,1)
     }

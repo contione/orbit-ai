@@ -37,3 +37,17 @@ test('nearby radar respects split-cell risk and ignores distant pilots',()=>{
   radar(p,{me,order:[me,pilot(1220,60),pilot(1130,40),pilot(2800,500)]},80,80,50)
   assert.deepEqual(colors.slice(-3),['red','#b5adff','cyan'])
 })
+test('the radar viewport tracks zoom and stops at the arena wall',()=>{
+  const noop=()=>{},frames=[]
+  const ctx={save:noop,restore:noop,beginPath:noop,arc:noop,clip:noop,translate:noop,rotate:noop}
+  const p={ctx,disk:noop,line:noop,box:(x,y,w,h)=>frames.push([x,y,w,h])}
+  const me={x:1500,y:1500,aimX:1,aimY:0}
+  const game={me,order:[me],size:3000}
+  const camera={w:800,h:660,top:60,x:400,y:360,zoom:1}
+  radar(p,game,100,100,59,camera)
+  camera.zoom=.5
+  radar(p,game,100,100,59,camera)
+  me.x=200
+  radar(p,game,100,100,59,camera)
+  assert.deepEqual(frames,[[100,100,40,30],[100,100,80,60],[115,100,50,60]])
+})

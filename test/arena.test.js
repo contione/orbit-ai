@@ -112,6 +112,28 @@ test('every eligible cell splits on each press up to 16 cells',()=>{
   assert.equal(g.me.cells.length,1)
   assert.ok(Math.abs(g.me.mass-2048)<6)
 })
+test('heavy splits give both halves smaller, equal collision radii',()=>{
+  const g=game()
+  for (const mass of [80,800,3000,6500,10000,20000]) {
+    g.me.cells.length=1
+    g.me.cells[0].mass=g.me.mass=mass
+    assert.ok(g.split())
+    const [a,b]=g.me.cells
+    assert.equal(a.mass,mass/2)
+    assert.equal(a.mass,b.mass)
+    assert.ok(g.radius(a.mass)<g.radius(mass))
+  }
+})
+test('even at the arena radius limit, four splits conserve the full score',()=>{
+  const g=game()
+  const sourceMass=1e6
+  g.me.cells[0].mass=g.me.mass=sourceMass
+  for(let i=0;i<4;i++) assert.ok(g.split())
+  assert.equal(g.me.cells.length,16)
+  assert.equal(g.me.mass,sourceMass)
+  assert.ok(g.me.cells.every(c=>c.mass===sourceMass/16))
+  assert.ok(g.me.cells.every(c=>g.radius(c.mass)<=g.size/12))
+})
 test('splitting requires an eligible cell and preserves the other cells',()=>{
   const g=game()
   const first=g.me.cells[0]

@@ -103,7 +103,7 @@ function scenery(p,s,zoom,cx,cy,reduced) {
     ctx.fillStyle=fade
     ctx.fillRect(0,0,length,48)
     line([0,0,length,0],3,'#ff8fa4')
-    const step=64*zoom
+    const step=Math.max(24,64*zoom)
     for(let a=step/2;a<length;a+=step) line([a-7,12,a,17,a+7,12],2,'#ffa79fc2')
     ctx.restore()
   }
@@ -177,16 +177,31 @@ function spikes(p,g,visible,zoom,reduced) {
   }
 }
 
-function radar(p,g,x,y,r) {
+function radar(p,g,x,y,r,camera) {
   const {disk,line,ctx,mint,coral}=p
   const {me,order}=g
+  const range=1100
   disk(x,y,r,'#03142ac9','#79d9ff8a',1.5)
   for (const k of [.35,.69]) disk(x,y,r*k,null,'#5298c974',.8)
   line([x-r,y,x+r,y],.7,'#66bee475')
   line([x,y-r,x,y+r],.7,'#66bee475')
+  // The radar keeps its range. Show how much of it the camera currently sees.
+  if (camera) {
+    const scale=(r-4)/range
+    const left=x-Math.min(me.x,camera.x/camera.zoom)*scale
+    const right=x+Math.min(g.size-me.x,(camera.w-camera.x)/camera.zoom)*scale
+    const top=y-Math.min(me.y,(camera.y-camera.top)/camera.zoom)*scale
+    const bottom=y+Math.min(g.size-me.y,(camera.h-camera.y)/camera.zoom)*scale
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(x,y,r-1,0,Math.PI*2)
+    ctx.clip()
+    p.box((left+right)/2,(top+bottom)/2,right-left,bottom-top,0,'#70eaff10',1,'#91edff85')
+    ctx.restore()
+  }
   for(const q of order) {
     if(q===me || !q.cells.length) continue
-    const dx=q.x-me.x,dy=q.y-me.y,range=1100
+    const dx=q.x-me.x,dy=q.y-me.y
     if(dx*dx+dy*dy>range*range) continue
     const danger=q.cells.some(c=>me.cells.some(m=>c.mass>=m.mass*1.2))
     disk(x+dx/range*(r-4),y+dy/range*(r-4),Math.max(1.9,r*.049),danger?coral:'#b5adff',null)

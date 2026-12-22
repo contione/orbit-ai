@@ -1,9 +1,15 @@
 /* Fixed-step simulation, identical on WeChat and the web. Coordinates are world units. */
 function createArena(skins, name, random = Math.random) {
   const size = 3000
-  // Keep late-game cells from covering the arena and eating every respawn.
-  // Mass still counts in full for rankings and combat.
-  const radius = mass => Math.min(size / 12, Math.sqrt(mass) * 4.5)
+  // Ease into the arena limit so a heavy cell and its halves stay distinct.
+  // Match both the value and slope of the square-root curve at half the limit.
+  const limit=size/12
+  function radius(mass) {
+    const raw=Math.sqrt(mass)*4.5
+    if (raw<=limit/2) return raw
+    const remaining=Math.max(0,1-.5*Math.log(raw/(limit/2)))
+    return limit-limit/2*remaining*remaining
+  }
   const clamp = (v, pad) => Math.min(size - pad, Math.max(pad, v))
   const position = () => 75 + random() * (size - 150)
   const distance = (a,b) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -243,8 +249,13 @@ function createArena(skins, name, random = Math.random) {
       const r=radius(c.mass)
       c.vx=-p.aimX*125
       c.vy=-p.aimY*125
-      const child={x:clamp(c.x+p.aimX*r,r),y:clamp(c.y+p.aimY*r,r),
+      // Break perfect alignment on repeat splits. Otherwise collision resolution
+      // can only push a whole row of cells along the same axis, even at a wall.
+      const side=count===1?0:(i%2?1:-1)*r*.08
+      const child={x:clamp(c.x+p.aimX*r-p.aimY*side,r),y:clamp(c.y+p.aimY*r+p.aimX*side,r),
         mass:c.mass,vx:p.aimX*1260,vy:p.aimY*1260,merge:0}
+      c.x=clamp(c.x+p.aimY*side,r)
+      c.y=clamp(c.y-p.aimX*side,r)
       p.cells.push(child)
       splitCells.push(c,child)
     }

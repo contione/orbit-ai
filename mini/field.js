@@ -36,44 +36,67 @@ function drawAim(p,angle,x,y,r,scale,ready,primary=true) {
   ctx.restore()
 }
 
+function updateCamera(s,reduced,compact) {
+  const {w,h,top,game:g}=s
+  const {me}=g,height=h-top
+  let left=0,right=0,above=0,below=0
+  for (const c of me.cells) {
+    const r=g.radius(c.mass),dx=c.x-me.x,dy=c.y-me.y
+    left=Math.max(left,r-dx)
+    right=Math.max(right,r+dx)
+    above=Math.max(above,r-dy)
+    below=Math.max(below,r+dy)
+  }
+  // Base the view on the same bounded radius as collisions. Extra mass at the
+  // limit must never make the ball shrink on screen.
+  const base=Math.min(1.55,Math.max(.72,Math.min(w/840,height/550)))
+  const radius=g.radius(Math.max(45,me.mass))
+  const solo=Math.max(1.1*Math.max(w,height)/g.size,base*Math.pow(g.radius(45)/radius,.52))
+  const spanX=left+right,spanY=above+below
+  const spread=Math.min(1,Math.max(0,Math.max(spanX,spanY)/(2*radius)-1))
+  const headroom=Math.max(height*.1,Math.min(height*.24,me.cells.length>1?96:64))
+  const floor=height*.1
+  const available=height-headroom-floor
+  const target=Math.min(solo/(1+.2*spread),w*.78/spanX,available*.825/spanY)
+  if(s.camera?.game!==g || w!==s.camera.w || h!==s.camera.h || top!==s.camera.top) {
+    s.camera={game:g,w,h,top,zoom:target,time:g.time,radii:new WeakMap(),angles:new WeakMap(),
+      focusX:me.x,focusY:me.y}
+  }
+  const camera=s.camera
+  const elapsed=Math.max(0,camera.time-g.time)
+  const rate=target<camera.zoom?10:3.5
+  const eased=camera.zoom+(target-camera.zoom)*(reduced?1:1-Math.exp(-rate*elapsed))
+  // Leave room for arrows even on the first frame of a rapid chain of splits.
+  camera.zoom=Math.min(eased,w*.9/spanX,available/spanY)
+  camera.time=g.time
+  const zoom=camera.zoom
+  const follow=reduced?1:1-Math.exp(-16*elapsed)
+  camera.focusX+=(me.x-camera.focusX)*follow
+  camera.focusY+=(me.y-camera.focusY)*follow
+  // Keep the actual pilot origin for aiming, even while following a new
+  // center of mass. Push away from walls only as far as the group allows.
+  function project(position,focus,viewport,limit,before,after,start,end) {
+    const pull=gap=>Math.max(0,1-2*gap*zoom/viewport)**2
+    const inset=viewport*limit*(pull(g.size-focus)-pull(focus))
+    const center=viewport/2+inset+(position-focus)*zoom
+    return Math.max(start+before*zoom,Math.min(viewport-end-after*zoom,center))
+  }
+  camera.x=project(me.x,camera.focusX,w,compact ? .23 : .25,left,right,w*.05,w*.05)
+  const verticalLimit=height<480 ? .09 : height<640 ? .14 : .21
+  camera.y=top+project(me.y,camera.focusY,height,compact?verticalLimit:.24,above,below,headroom,floor)
+  return elapsed
+}
+
 function drawField(p,s,platform) {
   const {ctx,white,mint,coral,muted,box,image,ball,disk,line,text,token}=p
   const {w,h,top,game:g}=s
   const {me,order}=g
   const t=platform.reduced?0:s.t
   const compact=w<920 || h-top<610
-  let spread=0
-  for (const c of me.cells) {
-    const reach=Math.hypot(c.x-me.x,c.y-me.y)+g.radius(c.mass)
-    if (reach>spread) spread=reach
-  }
-  const baseZoom=Math.min(1.55,Math.max(.72,Math.min(w/840,(h-top)/550)))
-  const massZoom=baseZoom*Math.pow(45/Math.max(45,me.mass),.34)
-  const spreadZoom=spread>0?Math.min(w,h-top)*.32/spread:massZoom
-  const minZoom=Math.max(.22,Math.min(w,h-top)/g.size)
-  const target=Math.max(minZoom,Math.min(massZoom,spreadZoom))
-  if(s.camera?.game!==g || w!==s.camera.w || h!==s.camera.h) {
-    s.camera={game:g,w,h,zoom:target,time:g.time,radii:new WeakMap(),angles:new WeakMap()}
-  }
-  const camera=s.camera
-  const elapsed=Math.max(0,camera.time-g.time)
+  const elapsed=updateCamera(s,platform.reduced,compact)
+  const {camera}=s,zoom=camera.zoom
   const ease=platform.reduced?1:1-Math.exp(-22*elapsed)
   const turnEase=platform.reduced?1:1-Math.exp(-26*elapsed)
-  camera.zoom+=(target-camera.zoom)*(platform.reduced?1:1-Math.exp(-6*elapsed))
-  camera.time=g.time
-  const zoom=camera.zoom
-  // Ease the camera towards the playable area near walls. Keep the pilot
-  // in the central lane vertically to stay above the touch controls.
-  function inset(position,viewport,limit) {
-    const margin=viewport*.5
-    const toward=position-g.size/2
-    const gap=(g.size/2-Math.abs(toward))*zoom
-    const pull=Math.max(0,1-gap/margin)
-    return Math.sign(toward)*viewport*limit*pull*pull
-  }
-  camera.x=w/2+inset(me.x,w,compact ? .23 : .25)
-  const verticalLimit=h-top<480 ? .09 : h-top<640 ? .14 : .21
-  camera.y=(h+top)/2+inset(me.y,h-top,compact ? verticalLimit : .24)
   const cx=camera.x-me.x*zoom, cy=camera.y-me.y*zoom
   const viewLeft=-cx/zoom,viewRight=(w-cx)/zoom
   const viewTop=-cy/zoom,viewBottom=(h-cy)/zoom
@@ -143,6 +166,9 @@ function drawField(p,s,platform) {
         else if (a===me) disk(c.x,c.y,r+4/zoom,null,mint,2/zoom)
         if (c===ejectPlan.receiver) disk(c.x,c.y,r+8/zoom,null,'#72ffcf',2.5/zoom)
         if (c===main) labels.push({a,c,r,top1:j===0})
+        else if (a===me && me.cells.length===2 && r*zoom>40 && Math.abs(c.x-main.x)*zoom>96) {
+          labels.push({a,c,r,massOnly:true})
+        }
       }
     }
   }
@@ -151,15 +177,27 @@ function drawField(p,s,platform) {
   worldMap.spikes(p,g,visible,zoom,platform.reduced)
   drawPilotCells(true)
   ctx.restore()
+  // Keep labels clear of siblings in the same column as the marked cell.
+  function labelEdge(c,side,halfWidth) {
+    let edge=side*c.y+(camera.radii.get(c) || g.radius(c.mass))
+    for (const other of me.cells) {
+      if (other===c) continue
+      const r=camera.radii.get(other) || g.radius(other.mass)
+      if (Math.abs(other.x-c.x)<r+halfWidth/zoom) edge=Math.max(edge,side*other.y+r)
+    }
+    return cy+side*edge*zoom
+  }
   // Render crowns, names and mass tags in 1:1 screen space so text is never scaled blurry.
-  for (const {a,c,r,top1} of labels) {
+  for (const {a,c,r,top1,massOnly} of labels) {
     const sx=Math.round(cx+c.x*zoom), sy=Math.round(cy+c.y*zoom), sr=r*zoom
     const direction=a===me?aimY(c):0
-    if (top1) p.crown(sx,Math.round(sy-sr-12-(direction<-.52?24:0)),Math.max(22,Math.min(32,sr*.55)),Math.max(16,Math.min(24,sr*.4)))
+    const upper=a===me?labelEdge(c,-1,16):sy-sr
+    const lower=a===me?labelEdge(c,1,massOnly?36:60):sy+sr
+    if (top1) p.crown(sx,Math.round(upper-12-(direction<-.52?24:0)),Math.max(22,Math.min(32,sr*.55)),Math.max(16,Math.min(24,sr*.4)))
     const label=a.name+(a===me?' (我)':'')
     const fs=compact?13:15
-    const ly=Math.round(sy+sr+fs+4+(direction>.52?22:0))
-    text(label,sx,ly,fs,a===me?mint:white,146,'center',700,3.2)
+    const ly=Math.round(lower+fs+4+(direction>.52?22:0))
+    if (!massOnly) text(label,sx,ly,fs,a===me?mint:white,146,'center',700,3.2)
     if (a.cells.length===1 || sr>40) {
       const pop=compact?10:11.5
       const cyLabel=Math.round(ly+fs+5)
@@ -194,8 +232,9 @@ function drawField(p,s,platform) {
     if (!anchor) break
     const half=e.label.length<=10?52:92
     const x=Math.max(half,Math.min(w-half,cx+anchor.x*zoom))
-    const crown=me===order[0] && anchor===primary
-    let y=cy+(anchor.y-g.radius(anchor.mass))*zoom-(me.haste?69:27)-(crown?22:0)
+    const nearPrimary=Math.abs(x-(cx+primary.x*zoom))<half+16
+    const crown=me===order[0] && nearPrimary
+    let y=labelEdge(anchor,-1,half)-(me.haste?69:27)-(crown?22:0)
     if (aimY(anchor)<-.52) y-=26
     if (!platform.reduced) y-=(.75-e.life)*14
     if (shown && Math.abs(x-lastX)<150 && Math.abs(y-lastY)<22) y=lastY-22
@@ -213,7 +252,8 @@ function drawField(p,s,platform) {
     const c=largestCell(a)
     const margin=compact?116:158
     const x=Math.max(margin,Math.min(w-margin,cx+c.x*zoom))
-    const y=cy+(c.y-g.radius(c.mass))*zoom-(a===order[0]?54:33)-(a===me && aimY(c)<-.52?26:0)
+    const upper=a===me?labelEdge(c,-1,margin):cy+(c.y-g.radius(c.mass))*zoom
+    const y=upper-(a===order[0]?54:33)-(a===me && aimY(c)<-.52?26:0)
     if (y<top+82 || y>h-30) continue
     if (a!==me) {
       if (y<top+119 || y>h-165) continue
@@ -302,7 +342,7 @@ function drawField(p,s,platform) {
     p.brand(106,y,177,37)
     if(w>1160) text('T O K E N   A R E N A',220,y,13,muted,153,'left')
     const rail=top+84
-    worldMap.radar(p,g,92,rail+70,68)
+    worldMap.radar(p,g,92,rail+70,68,camera)
     hud(98,rail+176,154,44)
     token(41,rail+176,7)
     text(Math.round(me.mass),82,rail+175,21,white,59)
@@ -345,7 +385,7 @@ function drawField(p,s,platform) {
       text(Math.round(me.mass),x+102,py,14,mint,50,'right',700)
     }
   }
-  if (compact && h-top>570) worldMap.radar(p,g,49,top+115,35)
+  if (compact && h-top>570) worldMap.radar(p,g,49,top+115,35,camera)
   if (status) {
     const warn=Boolean(s.tip)
     const sy=y+(compact?43:49)

@@ -50,6 +50,11 @@ const host={
   touch:matchMedia('(pointer: coarse)').matches,
   load:()=>localStorage.getItem(storageKey),
   save:data=>localStorage.setItem(storageKey,data),
+  haptic:kind=>{
+    if (host.touch && !host.reduced && navigator.vibrate) {
+      try {navigator.vibrate(kind==='medium'?18:8)} catch {}
+    }
+  },
   image:()=>new Image(), audio:()=>new (window.AudioContext||window.webkitAudioContext)(),
   edit:(value,maxLength)=>{
     const field=maxLength===10?input:search
@@ -129,7 +134,7 @@ input.onkeydown=search.onkeydown=e=>{
     if (e.target===search) game.act('back')
   }
 }
-let left=0,topOffset=0
+let left=0,topOffset=0,previous=performance.now(),lastWheel=0
 function resize() {
   const rect=canvas.getBoundingClientRect()
   left=rect.left
@@ -142,6 +147,7 @@ window.onresize=resize
 window.onblur=game.hide
 document.onvisibilitychange=()=>{
   if(document.hidden) {game.hide();effects.stop()}
+  else previous=performance.now()
 }
 window.onkeydown=e=>{
   if(e.target.tagName==='INPUT' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
@@ -150,6 +156,15 @@ window.onkeydown=e=>{
   if(!e.repeat) game.key(e.code,true)
 }
 window.onkeyup=e=>game.key(e.code,false)
+window.addEventListener('wheel',e=>{
+  if (e.target.tagName==='INPUT' || (game.state.screen!=='gallery' && game.state.screen!=='lobby')) return
+  const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY
+  if (Math.abs(delta)<10) return
+  const now=performance.now()
+  if (now-lastWheel<160) return
+  lastWheel=now
+  game.wheel(delta)
+},{passive:true})
 function pressGame(e) {
   if (e.button!==0) return
   if (host.touch && canFull()) fullscreen(true)
@@ -163,14 +178,13 @@ for(const event of ['contextmenu','selectstart','dragstart']) {
     if (e.target.tagName!=='INPUT') e.preventDefault()
   })
 }
-window.onpointermove=e=>game.pointer('move',e.pointerType==='mouse'?'mouse':e.pointerId,e.clientX-left,e.clientY-topOffset)
+window.addEventListener('pointermove',e=>game.pointer('move',e.pointerType==='mouse'?'mouse':e.pointerId,e.clientX-left,e.clientY-topOffset),{passive:true})
 function releaseGame(e) {
   game.pointer('up',e.pointerType==='mouse'?'mouse':e.pointerId)
 }
 window.onpointerup=window.onpointercancel=releaseGame
 document.addEventListener('lostpointercapture',releaseGame)
 resize()
-let previous=performance.now()
 function loop(now) {
   const interval=game.state.screen==='play'?0:game.state.screen==='lobby'&&!host.reduced?30:80
   if(now-previous>=interval) {

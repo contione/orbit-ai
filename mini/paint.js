@@ -1,9 +1,45 @@
+const thornUnit=(()=>{
+  const teeth=18, outer=1.08, inner=.86, verts=[]
+  for (let i=0;i<teeth*2;i++) {
+    const a=i*Math.PI/teeth, rad=i%2?inner:outer
+    verts.push(Math.cos(a)*rad,Math.sin(a)*rad)
+  }
+  const hex=[], spokes=[]
+  for (let i=0;i<6;i++) {
+    const a=i*Math.PI/3, c=Math.cos(a), s=Math.sin(a)
+    hex.push(c*.52,s*.52)
+    spokes.push([c*.52,s*.52,c*inner,s*inner])
+  }
+  return {verts,hex,spokes}
+})()
+const gemUnit=[4,4,5,6,3,6].map((n,v)=>{
+  const angle=v===0?Math.PI/4:0, pts=[]
+  for (let k=0;k<n;k++) {
+    const a=angle+k*2*Math.PI/n
+    pts.push(Math.sin(a),-Math.cos(a))
+  }
+  return pts
+})
+const claudeUnit=[
+  [-1.92,.88,.145],[-1.46,.84,.128],[-0.85,.92,.145],[-0.17,.88,.138],
+  [.24,.84,.125],[.82,.82,.122],[1.24,.78,.118],[1.72,.88,.138],
+  [2.16,.84,.128],[2.62,.86,.138],[-2.95,.90,.145],[-2.46,.88,.140]
+].map(([angle,len,width])=>{
+  const c=Math.cos(angle), s=Math.sin(angle)
+  const tip=len, hw=width*.52, base=width*.28
+  const rot=(x,y)=>[x*c-y*s,x*s+y*c]
+  return [...rot(0,-base),...rot(tip-hw,-hw),...rot(tip+hw*.25,0),...rot(tip-hw,hw),...rot(0,base)]
+})
+
 function createPaint(ctx, platform, buttons) {
+  const mainCtx=ctx
   const ink='#070e24', white='#f7faff', mint='#43f7fa', violet='#b195ff'
   const coral='#ff9d8c', muted='#aec1df', border='#506489', panel='#0c1732ed'
   const palette=[mint,'#8acfff','#cb87ff','#ff8aaf','#ffcf64','#77fbc0']
   const images = new Map()
   const sprites=new Map(), widths=new Map()
+  const rimGrads=new Map(), heroGrads=new Map(), thornGrads=[]
+  let unitLight, claudeGrad, geminiGrad, geminiSheen, crownGrad
   let version=0
   function load(id) {
     if (!images.has(id)) {
@@ -42,33 +78,25 @@ function createPaint(ctx, platform, buttons) {
   }
   // Crisp procedural faceted crystal spike (zero PNG blur at any zoom).
   function thorn(r,danger) {
-    const teeth=18, outer=r*1.08, inner=r*.86
-    const verts=[]
-    for (let i=0;i<teeth*2;i++) {
-      const a=i*Math.PI/teeth
-      const rad=i%2?inner:outer
-      verts.push(Math.cos(a)*rad,Math.sin(a)*rad)
+    const idx=danger?1:0
+    let grad=ctx===mainCtx?thornGrads[idx]:null
+    if (!grad) {
+      grad=ctx.createLinearGradient(-1,-1,1,1)
+      grad.addColorStop(0,danger?'#fdba74':'#a3ff4e')
+      grad.addColorStop(.52,danger?'#f97316':'#4ade80')
+      grad.addColorStop(1,danger?'#c2410c':'#15803d')
+      if (ctx===mainCtx) thornGrads[idx]=grad
     }
-    const rim=danger?'#ff8652':'#b8ff4d'
-    const core=danger?'#f97316':'#4ade80'
-    const deep=danger?'#c2410c':'#15803d'
-    const grad=ctx.createLinearGradient(-r,-r,r,r)
-    grad.addColorStop(0,danger?'#fdba74':'#a3ff4e')
-    grad.addColorStop(.52,core)
-    grad.addColorStop(1,deep)
-    line(verts,Math.max(1.5,r*.045),rim,grad)
-    // Inner faceted crystal rings for depth like classic arena spikes.
-    const hex=[]
-    for (let i=0;i<6;i++) {
-      const a=i*Math.PI/3
-      hex.push(Math.cos(a)*r*.52,Math.sin(a)*r*.52)
-    }
-    line(hex,Math.max(1,r*.025),'#ffffff55','#ffffff24')
-    for (let i=0;i<6;i++) {
-      const a=i*Math.PI/3
-      line([Math.cos(a)*r*.52,Math.sin(a)*r*.52,Math.cos(a)*inner,Math.sin(a)*inner],Math.max(1,r*.02),'#ffffff42')
-    }
-    disk(-r*.18,-r*.18,r*.24,'#ffffff2e',null)
+    ctx.save()
+    ctx.scale(r,r)
+    line(thornUnit.verts,Math.max(1.5,r*.045)/r,danger?'#ff8652':'#b8ff4d',grad)
+    line(thornUnit.hex,Math.max(1,r*.025)/r,'#ffffff55','#ffffff24')
+    const spokeW=Math.max(1,r*.02)/r
+    ctx.beginPath()
+    for (const s of thornUnit.spokes) {ctx.moveTo(s[0],s[1]);ctx.lineTo(s[2],s[3])}
+    path(null,'#ffffff42',spokeW)
+    disk(-.18,-.18,.24,'#ffffff2e',null)
+    ctx.restore()
   }
   function path(fill,stroke,width) {
     if (fill) {ctx.fillStyle=fill; ctx.fill()}
@@ -224,15 +252,24 @@ function createPaint(ctx, platform, buttons) {
   function crown(x,y,w,h) {
     ctx.save()
     ctx.translate(x,y)
-    const hw=w/2, hh=h/2
-    const grad=ctx.createLinearGradient(0,-hh,0,hh)
-    grad.addColorStop(0,'#fff08a')
-    grad.addColorStop(.55,'#facc15')
-    grad.addColorStop(1,'#d97706')
-    line([-hw*.78,hh*.72,-hw*.92,-hh*.28,-hw*.38,hh*.16,0,-hh*.68,hw*.38,hh*.16,hw*.92,-hh*.28,hw*.78,hh*.72],Math.max(1.2,w*.045),'#78350f',grad)
-    disk(-hw*.92,-hh*.36,w*.09,'#fef08a','#78350f',Math.max(1,w*.035))
-    disk(0,-hh*.76,w*.10,'#fef08a','#78350f',Math.max(1,w*.035))
-    disk(hw*.92,-hh*.36,w*.09,'#fef08a','#78350f',Math.max(1,w*.035))
+    ctx.scale(w/2,h/2)
+    let grad=ctx===mainCtx?crownGrad:null
+    if (!grad) {
+      grad=ctx.createLinearGradient(0,-1,0,1)
+      grad.addColorStop(0,'#fff08a')
+      grad.addColorStop(.55,'#facc15')
+      grad.addColorStop(1,'#d97706')
+      if (ctx===mainCtx) crownGrad=grad
+    }
+    const sw=Math.max(1.2,w*.045)/(w/2)
+    line([-.78,.72,-.92,-.28,-.38,.16,0,-.68,.38,.16,.92,-.28,.78,.72],sw,'#78350f',grad)
+    ctx.restore()
+    ctx.save()
+    ctx.translate(x,y)
+    const hw=w/2, hh=h/2, jr=Math.max(1,w*.035)
+    disk(-hw*.92,-hh*.36,w*.09,'#fef08a','#78350f',jr)
+    disk(0,-hh*.76,w*.10,'#fef08a','#78350f',jr)
+    disk(hw*.92,-hh*.36,w*.09,'#fef08a','#78350f',jr)
     ctx.restore()
   }
   function button(id,label,x,y,w,h,fill=panel,symbol='',font=18) {
@@ -268,34 +305,41 @@ function createPaint(ctx, platform, buttons) {
   // Keep the mark separate from the glass so loading and highlights never tint it.
   function sphere(x,y,r,color) {
     if (!ctx.createRadialGradient) return disk(x,y,r*.96,white,color,r*.08)
-    const light=ctx.createRadialGradient(x-r*.18,y-r*.27,0,x,y,r)
-    light.addColorStop(0,'#ffffff')
-    light.addColorStop(.53,'#ffffff')
-    light.addColorStop(.78,'#f3f6ff')
-    light.addColorStop(.93,'#bccae6')
-    light.addColorStop(1,'#ffffff')
-    disk(x,y,r,light,null)
-    const rim=ctx.createRadialGradient(x,y,0,x,y,r)
-    rim.addColorStop(.58,color+'00')
-    rim.addColorStop(.78,color+'18')
-    rim.addColorStop(.89,color+'69')
-    rim.addColorStop(.955,color+'eb')
-    rim.addColorStop(1,color+'65')
-    disk(x,y,r*.993,rim,'#ffffffd9',r*.014)
+    let light=ctx===mainCtx?unitLight:null
+    if (!light) {
+      light=ctx.createRadialGradient(-.18,-.27,0,0,0,1)
+      light.addColorStop(0,'#ffffff')
+      light.addColorStop(.53,'#ffffff')
+      light.addColorStop(.78,'#f3f6ff')
+      light.addColorStop(.93,'#bccae6')
+      light.addColorStop(1,'#ffffff')
+      if (ctx===mainCtx) unitLight=light
+    }
+    let rim=ctx===mainCtx?rimGrads.get(color):null
+    if (!rim) {
+      rim=ctx.createRadialGradient(0,0,0,0,0,1)
+      rim.addColorStop(.58,color+'00')
+      rim.addColorStop(.78,color+'18')
+      rim.addColorStop(.89,color+'69')
+      rim.addColorStop(.955,color+'eb')
+      rim.addColorStop(1,color+'65')
+      if (ctx===mainCtx) rimGrads.set(color,rim)
+    }
+    ctx.save()
+    ctx.translate(x,y)
+    ctx.scale(r,r)
+    disk(0,0,1,light,null)
+    disk(0,0,.993,rim,'#ffffffd9',.014)
     ctx.beginPath()
-    ctx.arc(x,y,r*.91,3.66,4.48)
-    path(null,'#ffffffd9',r*.043)
+    ctx.arc(0,0,.91,3.66,4.48)
+    path(null,'#ffffffd9',.043)
     ctx.beginPath()
-    ctx.arc(x,y,r*.94,.67,1.37)
-    path(null,'#ffffff9c',r*.018)
+    ctx.arc(0,0,.94,.67,1.37)
+    path(null,'#ffffff9c',.018)
+    ctx.restore()
   }
   const logoScale={claude:1.52,microsoft:1.17,ai21:1.66,langgraph:1.64,siliconcloud:1.64}
   // Crisp native Canvas 2D vector emblems for flagship models (sharp at any size, Web + WeChat).
-  const claudeRays=[
-    [-1.92,.88,.145],[-1.46,.84,.128],[-0.85,.92,.145],[-0.17,.88,.138],
-    [.24,.84,.125],[.82,.82,.122],[1.24,.78,.118],[1.72,.88,.138],
-    [2.16,.84,.128],[2.62,.86,.138],[-2.95,.90,.145],[-2.46,.88,.140]
-  ]
   function drawOpenAI(x,y,r) {
     ctx.save()
     ctx.translate(x,y)
@@ -306,15 +350,13 @@ function createPaint(ctx, platform, buttons) {
     ctx.lineJoin='round'
     // Six interlocking petals forming the hexagonal blossom.
     for (let i=0;i<6;i++) {
-      ctx.save()
-      ctx.rotate(i*Math.PI/3)
+      if (i) ctx.rotate(Math.PI/3)
       ctx.beginPath()
       ctx.moveTo(0,-s*.46)
       ctx.lineTo(s*.40,-s*.69)
       ctx.arc(s*.40,-s*.23,s*.46,-Math.PI/2,Math.PI/6)
       ctx.lineTo(0,s*.46)
       ctx.stroke()
-      ctx.restore()
     }
     ctx.restore()
   }
@@ -322,30 +364,32 @@ function createPaint(ctx, platform, buttons) {
     ctx.save()
     ctx.translate(x,y)
     const s=r*.64
-    const grad=ctx.createLinearGradient(-s,-s,s,s)
-    grad.addColorStop(0,'#e58665')
-    grad.addColorStop(1,'#c96342')
-    ctx.fillStyle=grad
-    disk(0,0,s*.30,grad,null)
-    for (const [angle,len,width] of claudeRays) {
-      ctx.save()
-      ctx.rotate(angle)
-      const tip=s*len, hw=s*width*.52, base=s*width*.28
-      ctx.beginPath()
-      ctx.moveTo(0,-base)
-      ctx.lineTo(tip-hw,-hw)
-      ctx.quadraticCurveTo(tip+hw*.25,0,tip-hw,hw)
-      ctx.lineTo(0,base)
-      ctx.closePath()
-      ctx.fill()
-      ctx.restore()
+    ctx.scale(s,s)
+    let grad=ctx===mainCtx?claudeGrad:null
+    if (!grad) {
+      grad=ctx.createLinearGradient(-1,-1,1,1)
+      grad.addColorStop(0,'#e58665')
+      grad.addColorStop(1,'#c96342')
+      if (ctx===mainCtx) claudeGrad=grad
     }
+    ctx.beginPath()
+    ctx.arc(0,0,.30,0,Math.PI*2)
+    for (const q of claudeUnit) {
+      ctx.moveTo(q[0],q[1])
+      ctx.lineTo(q[2],q[3])
+      ctx.quadraticCurveTo(q[4],q[5],q[6],q[7])
+      ctx.lineTo(q[8],q[9])
+      ctx.closePath()
+    }
+    ctx.fillStyle=grad
+    ctx.fill()
     ctx.restore()
   }
   function drawGemini(x,y,r) {
     ctx.save()
     ctx.translate(x,y)
     const s=r*.68
+    ctx.scale(s,s)
     const traceStar=(size,ox=0,oy=0)=>{
       ctx.beginPath()
       ctx.moveTo(ox,oy-size)
@@ -355,57 +399,71 @@ function createPaint(ctx, platform, buttons) {
       ctx.quadraticCurveTo(ox-size*.08,oy-size*.08,ox,oy-size)
       ctx.closePath()
     }
-    const grad=ctx.createLinearGradient(-s,s*.6,s,-s*.6)
-    grad.addColorStop(0,'#fbbc05')
-    grad.addColorStop(.28,'#34a853')
-    grad.addColorStop(.62,'#4285f4')
-    grad.addColorStop(1,'#ea4335')
-    traceStar(s)
+    let grad=ctx===mainCtx?geminiGrad:null
+    if (!grad) {
+      grad=ctx.createLinearGradient(-1,.6,1,-.6)
+      grad.addColorStop(0,'#fbbc05')
+      grad.addColorStop(.28,'#34a853')
+      grad.addColorStop(.62,'#4285f4')
+      grad.addColorStop(1,'#ea4335')
+      if (ctx===mainCtx) geminiGrad=grad
+    }
+    traceStar(1)
     ctx.fillStyle=grad
     ctx.fill()
-    // Subtle inner specular sheen for depth.
-    const sheen=ctx.createLinearGradient(0,-s,0,s)
-    sheen.addColorStop(0,'#ffffff55')
-    sheen.addColorStop(.5,'#ffffff00')
-    sheen.addColorStop(1,'#0b1d4a18')
-    traceStar(s*.88)
+    let sheen=ctx===mainCtx?geminiSheen:null
+    if (!sheen) {
+      sheen=ctx.createLinearGradient(0,-1,0,1)
+      sheen.addColorStop(0,'#ffffff55')
+      sheen.addColorStop(.5,'#ffffff00')
+      sheen.addColorStop(1,'#0b1d4a18')
+      if (ctx===mainCtx) geminiSheen=sheen
+    }
+    traceStar(.88)
     ctx.fillStyle=sheen
     ctx.fill()
-    // Tiny companion glint.
-    traceStar(s*.22,s*.66,-s*.64)
+    traceStar(.22,.66,-.64)
     ctx.fillStyle='#93c5fdcc'
     ctx.fill()
     ctx.restore()
   }
   function heroSphere(x,y,r,id,color) {
     if (!ctx.createRadialGradient) return disk(x,y,r*.96,white,color,r*.08)
-    const bg=ctx.createRadialGradient(x-r*.22,y-r*.28,r*.05,x,y,r)
-    if (id==='openai') {
-      bg.addColorStop(0,'#ffffff')
-      bg.addColorStop(.60,'#f0fdf9')
-      bg.addColorStop(.86,'#b7f0e1')
-      bg.addColorStop(.96,'#18a889')
-      bg.addColorStop(1,'#5eead4')
-    } else if (id==='claude') {
-      bg.addColorStop(0,'#fffdfb')
-      bg.addColorStop(.62,'#fff3ea')
-      bg.addColorStop(.87,'#f5cbb7')
-      bg.addColorStop(.96,'#d97757')
-      bg.addColorStop(1,'#f3a688')
-    } else {
-      bg.addColorStop(0,'#ffffff')
-      bg.addColorStop(.58,'#f4f8ff')
-      bg.addColorStop(.86,'#c8dcff')
-      bg.addColorStop(.96,'#4285f4')
-      bg.addColorStop(1,'#93c5fd')
+    let bg=ctx===mainCtx?heroGrads.get(id):null
+    if (!bg) {
+      bg=ctx.createRadialGradient(-.22,-.28,.05,0,0,1)
+      if (id==='openai') {
+        bg.addColorStop(0,'#ffffff')
+        bg.addColorStop(.60,'#f0fdf9')
+        bg.addColorStop(.86,'#b7f0e1')
+        bg.addColorStop(.96,'#18a889')
+        bg.addColorStop(1,'#5eead4')
+      } else if (id==='claude') {
+        bg.addColorStop(0,'#fffdfb')
+        bg.addColorStop(.62,'#fff3ea')
+        bg.addColorStop(.87,'#f5cbb7')
+        bg.addColorStop(.96,'#d97757')
+        bg.addColorStop(1,'#f3a688')
+      } else {
+        bg.addColorStop(0,'#ffffff')
+        bg.addColorStop(.58,'#f4f8ff')
+        bg.addColorStop(.86,'#c8dcff')
+        bg.addColorStop(.96,'#4285f4')
+        bg.addColorStop(1,'#93c5fd')
+      }
+      if (ctx===mainCtx) heroGrads.set(id,bg)
     }
-    disk(x,y,r,bg,'#ffffffeb',Math.max(1.2,r*.026))
+    ctx.save()
+    ctx.translate(x,y)
+    ctx.scale(r,r)
+    disk(0,0,1,bg,'#ffffffeb',Math.max(1.2,r*.026)/r)
     ctx.beginPath()
-    ctx.arc(x,y,r*.88,3.62,4.52)
-    path(null,'#ffffffe6',Math.max(1,r*.042))
+    ctx.arc(0,0,.88,3.62,4.52)
+    path(null,'#ffffffe6',Math.max(1,r*.042)/r)
     ctx.beginPath()
-    ctx.arc(x,y,r*.92,.65,1.35)
-    path(null,'#ffffff88',Math.max(.8,r*.018))
+    ctx.arc(0,0,.92,.65,1.35)
+    path(null,'#ffffff88',Math.max(.8,r*.018)/r)
+    ctx.restore()
   }
   function ball(skin,x,y,r) {
     if (!skin) return
@@ -444,15 +502,20 @@ function createPaint(ctx, platform, buttons) {
   }
   function paintToken(x,y,r,kind,i) {
     if (kind==='gem') {
-      const color=colors[i%6]
-      const n=[4,4,5,6,3,6][i%6], angle=i%6===0?Math.PI/4:0
-      const vertices=[]
-      for(let k=0;k<n;k++) {
-        const a=angle+k*2*Math.PI/n
-        vertices.push(x+r*Math.sin(a),y-r*Math.cos(a))
-      }
-      line(vertices,0,null,color)
-      line([x,y,vertices[0],vertices[1],vertices[2],vertices[3]],0,null,'#ffffff38')
+      const v=i%6, pts=gemUnit[v]
+      ctx.beginPath()
+      ctx.moveTo(x+r*pts[0],y+r*pts[1])
+      for(let k=2;k<pts.length;k+=2) ctx.lineTo(x+r*pts[k],y+r*pts[k+1])
+      ctx.closePath()
+      ctx.fillStyle=colors[v]
+      ctx.fill()
+      ctx.beginPath()
+      ctx.moveTo(x,y)
+      ctx.lineTo(x+r*pts[0],y+r*pts[1])
+      ctx.lineTo(x+r*pts[2],y+r*pts[3])
+      ctx.closePath()
+      ctx.fillStyle='#ffffff38'
+      ctx.fill()
       return
     }
     if (kind==='token') {

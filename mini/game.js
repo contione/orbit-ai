@@ -19,6 +19,7 @@ const app = createRuntime({
   surface:()=>wx.createCanvas(), idle:true,
   load:()=>wx.getStorageSync(storageKey),
   save:data=>wx.setStorageSync(storageKey,data),
+  haptic:kind=>wx.vibrateShort?.({type:kind==='medium'?'medium':'light'}),
   audio:()=>wx.createWebAudioContext(),
   image:()=>wx.createImage(),
   edit:(value,maxLength)=>wx.showKeyboard({defaultValue:value,maxLength,multiple:false,confirmType:'done'}),
@@ -41,6 +42,7 @@ function handle(type) {
     }
   }
 }
+let last=Date.now()
 wx.onTouchStart(handle('down'))
 wx.onTouchMove(handle('move'))
 wx.onTouchEnd(handle('up'))
@@ -48,10 +50,9 @@ wx.onTouchCancel(handle('up'))
 wx.onKeyboardInput(e=>app.rename(e.value))
 wx.onKeyboardConfirm(e=>{app.rename(e.value);wx.hideKeyboard()})
 wx.onHide(app.hide)
-wx.onShow(resize)
+wx.onShow(()=>{last=Date.now();resize()})
 wx.onWindowResize(resize)
 resize()
-let last=Date.now()
 function loop() {
   const now=Date.now()
   app.tick((now-last)/1000)

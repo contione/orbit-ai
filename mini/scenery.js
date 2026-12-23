@@ -1,9 +1,14 @@
 // Keep scenery and visual effects anchored to world coordinates.
-function space(p,s,zoom,cx,cy,reduced) {
-  const {ctx,image,line,disk,box}=p
+const lerpPos=(v,pv,a)=>pv===undefined||a>=1?v:pv+(v-pv)*a
+const burstDirs=Array.from({length:24},(_,i)=>[Math.cos(i*2.4),Math.sin(i*2.4)])
+let gridCtx,gridW=0,gridH=0,gridFill
+
+function space(p,s,zoom,cx,cy,reduced,alpha=1) {
+  const {ctx,image,line,disk}=p
   const {w,h,game:g}=s
   const {size,me}=g
-  const dx=me.x/size-.5, dy=me.y/size-.5
+  const mx=lerpPos(me.x,me.px,alpha), my=lerpPos(me.y,me.py,alpha)
+  const dx=mx/size-.5, dy=my/size-.5
   const t=reduced?0:g.duration-g.time
   const slim=w<h
   const span=Math.min(w,h*1.55)
@@ -46,17 +51,20 @@ function space(p,s,zoom,cx,cy,reduced) {
   ctx.restore()
 }
 
-function scenery(p,s,zoom,cx,cy,reduced) {
+function scenery(p,s,zoom,cx,cy,reduced,alpha=1) {
   const {ctx,line,box}=p
   const size=s.game.size,{w,h}=s
   if(s.map==='grid') {
-    const light=ctx.createLinearGradient(0,0,w,h)
-    light.addColorStop(0,'#23262b')
-    light.addColorStop(.53,'#282b30')
-    light.addColorStop(1,'#1e2126')
-    ctx.fillStyle=light
+    if (ctx!==gridCtx || w!==gridW || h!==gridH) {
+      gridFill=ctx.createLinearGradient(0,0,w,h)
+      gridFill.addColorStop(0,'#23262b')
+      gridFill.addColorStop(.53,'#282b30')
+      gridFill.addColorStop(1,'#1e2126')
+      gridCtx=ctx;gridW=w;gridH=h
+    }
+    ctx.fillStyle=gridFill
     ctx.fillRect(0,0,w,h)
-  } else space(p,s,zoom,cx,cy,reduced)
+  } else space(p,s,zoom,cx,cy,reduced,alpha)
   const right=cx+size*zoom,bottom=cy+size*zoom
   const x1=Math.max(0,cx),y1=Math.max(0,cy)
   const x2=Math.min(w,right),y2=Math.min(h,bottom)
@@ -66,26 +74,26 @@ function scenery(p,s,zoom,cx,cy,reduced) {
   ctx.clip()
   if(s.map==='grid') squareMesh(p,w,h,cx,cy,zoom)
   else {
-  const r=42*zoom, pitch=r*Math.sqrt(3)
-  const minI=Math.floor((x1-cx)/(1.5*r))-1, maxI=Math.ceil((x2-cx)/(1.5*r))+1
-  const minJ=Math.floor((y1-cy)/pitch)-1, maxJ=Math.ceil((y2-cy)/pitch)+1
-  ctx.beginPath()
-  // Three edges per hexagon, each drawn once. Batch the entire mesh.
-  for(let i=minI;i<=maxI;i++) {
-    const x=cx+i*r*1.5
-    for(let j=minJ;j<=maxJ;j++) {
-      const y=cy+(j+(i&1)*.5)*pitch
-      ctx.moveTo(x-r,y)
-      ctx.lineTo(x-r*.5,y-pitch*.5)
-      ctx.lineTo(x+r*.5,y-pitch*.5)
-      ctx.lineTo(x+r,y)
+    const r=42*zoom, pitch=r*Math.sqrt(3)
+    const minI=Math.floor((x1-cx)/(1.5*r))-1, maxI=Math.ceil((x2-cx)/(1.5*r))+1
+    const minJ=Math.floor((y1-cy)/pitch)-1, maxJ=Math.ceil((y2-cy)/pitch)+1
+    ctx.beginPath()
+    // Three edges per hexagon, each drawn once. Batch the entire mesh.
+    for(let i=minI;i<=maxI;i++) {
+      const x=cx+i*r*1.5
+      for(let j=minJ;j<=maxJ;j++) {
+        const y=cy+(j+(i&1)*.5)*pitch
+        ctx.moveTo(x-r,y)
+        ctx.lineTo(x-r*.5,y-pitch*.5)
+        ctx.lineTo(x+r*.5,y-pitch*.5)
+        ctx.lineTo(x+r,y)
+      }
     }
-  }
-  p.path(null,'#96ceff26',.85)
-  ctx.fillStyle='#aceaef63'
-  for(let i=minI;i<=maxI;i++) for(let j=minJ;j<=maxJ;j++) {
-    if ((i*17+j*23)%5===0) ctx.fillRect(cx+(1.5*i-1)*r-1,cy+(j+(i&1)*.5)*pitch-1,2,2)
-  }
+    p.path(null,'#96ceff26',.85)
+    ctx.fillStyle='#aceaef63'
+    for(let i=minI;i<=maxI;i++) for(let j=minJ;j<=maxJ;j++) {
+      if ((i*17+j*23)%5===0) ctx.fillRect(cx+(1.5*i-1)*r-1,cy+(j+(i&1)*.5)*pitch-1,2,2)
+    }
   }
   ctx.restore()
   if(x1===0 && y1===0 && x2===w && y2===h) return
@@ -130,46 +138,66 @@ function squareMesh(p,w,h,cx,cy,zoom) {
   }
 }
 
-function spikes(p,g,visible,zoom,reduced) {
-  const {ctx,disk,line}=p
+const spikeProbe={x:0,y:0}
+function spikes(p,g,visible,zoom,reduced,alpha=1) {
+  const {ctx,disk,line,mint}=p
   const t=reduced?0:g.duration-g.time
   for (const s of g.spikes) {
-    if(!visible(s,s.r+28)) continue
+    const sx=lerpPos(s.x,s.px,alpha), sy=lerpPos(s.y,s.py,alpha)
+    spikeProbe.x=sx;spikeProbe.y=sy
+    if(!visible(spikeProbe,s.r+28)) continue
     if(s.cooldown>0) {
       if(s.cooldown<2) {
-        disk(s.x,s.y,s.r*.85,null,'#b6f86e77',1.5/zoom)
-        disk(s.x,s.y,s.r*(1-s.cooldown/2)*.85,'#bdff4722',null)
+        disk(sx,sy,s.r*.85,null,'#b6f86e77',1.5/zoom)
+        disk(sx,sy,s.r*(1-s.cooldown/2)*.85,'#bdff4722',null)
       }
       continue
     }
     const danger=g.me.cells.length<g.maxCells && !g.me.spikeGuard &&
-      g.me.cells.some(c=>c.mass>=g.spikeThreshold && Math.hypot(c.x-s.x,c.y-s.y)<s.r+g.radius(c.mass)+175)
+      g.me.cells.some(c=>c.mass>=g.spikeThreshold && Math.hypot(c.x-sx,c.y-sy)<s.r+g.radius(c.mass)+175)
     const phase=s.phase || 0
     const pulse=Math.sin(t*7+phase)
     const r=s.r
     if (!reduced && (s.vx || s.vy)) {
       const tail=Math.min(.15,130/Math.hypot(s.vx,s.vy))
-      line([s.x-s.vx*tail,s.y-s.vy*tail,s.x,s.y],r*.72,'#a1ff432e')
-      line([s.x-s.vx*tail,s.y-s.vy*tail,s.x,s.y],r*.16,'#c4ff7377')
+      line([sx-s.vx*tail,sy-s.vy*tail,sx,sy],r*.72,'#a1ff432e')
+      line([sx-s.vx*tail,sy-s.vy*tail,sx,sy],r*.16,'#c4ff7377')
     }
     if(danger) {
-      disk(s.x,s.y,r+10+pulse*3,'#ff62502e','#ff7c53',2/zoom)
-      disk(s.x,s.y,r+16+pulse*4,null,'#ff714d80',1/zoom)
+      disk(sx,sy,r+10+pulse*3,'#ff62502e','#ff7c53',2/zoom)
+      disk(sx,sy,r+16+pulse*4,null,'#ff714d80',1/zoom)
     }
     ctx.save()
-    ctx.translate(s.x,s.y)
+    ctx.translate(sx,sy)
     ctx.rotate(t*.08+phase)
     p.thorn(r,danger)
     ctx.restore()
   }
   for(const e of g.effects) {
-    if(!visible(e,220)) continue
+    if(!visible(e,240)) continue
+    if (e.kind==='eat') {
+      const u=1-e.life/.38, base=e.r||32, tint=e.color||mint
+      ctx.save()
+      ctx.globalAlpha=(1-u)*.85
+      disk(e.x,e.y,base*(.75+u*.7),tint+'1e',tint,Math.max(1.5,2.6/zoom))
+      if (!reduced) disk(e.x,e.y,base*(1.05+u*.35),null,'#ffffffb0',Math.max(1,1.3/zoom))
+      ctx.restore()
+      continue
+    }
+    if (e.kind==='merge') {
+      const u=1-e.life/.36, base=e.r||42
+      ctx.save()
+      ctx.globalAlpha=(1-u)*.88
+      disk(e.x,e.y,base*(1+u*.42),'#43f7fa18',mint,Math.max(1.6,2.8/zoom))
+      ctx.restore()
+      continue
+    }
     const u=1-e.life/.65
     ctx.save()
     ctx.globalAlpha=1-u
     disk(e.x,e.y,reduced?55:45+u*128,'#bafd4518','#c8ff87',3)
     if(!reduced) for(let i=0;i<24;i++) {
-      const dx=Math.cos(i*2.4),dy=Math.sin(i*2.4),d=48+(1-(1-u)**3)*(57+i%4*24)
+      const [dx,dy]=burstDirs[i],d=48+(1-(1-u)**3)*(57+i%4*24)
       const x=e.x+d*dx,y=e.y+d*dy
       line([x+dx*17,y+dy*17,x-dy*4,y+dx*4,x+dy*4,y-dx*4],1,'#e1ffac',i%2?'#8fe633':'#d7ff63')
     }
@@ -177,9 +205,10 @@ function spikes(p,g,visible,zoom,reduced) {
   }
 }
 
-function radar(p,g,x,y,r,camera) {
+function radar(p,g,x,y,r,camera,alpha=1) {
   const {disk,line,ctx,mint,coral}=p
   const {me,order}=g
+  const mx=lerpPos(me.x,me.px,alpha), my=lerpPos(me.y,me.py,alpha)
   const range=1100
   disk(x,y,r,'#03142ac9','#79d9ff8a',1.5)
   for (const k of [.35,.69]) disk(x,y,r*k,null,'#5298c974',.8)
@@ -188,10 +217,10 @@ function radar(p,g,x,y,r,camera) {
   // The radar keeps its range. Show how much of it the camera currently sees.
   if (camera) {
     const scale=(r-4)/range
-    const left=x-Math.min(me.x,camera.x/camera.zoom)*scale
-    const right=x+Math.min(g.size-me.x,(camera.w-camera.x)/camera.zoom)*scale
-    const top=y-Math.min(me.y,(camera.y-camera.top)/camera.zoom)*scale
-    const bottom=y+Math.min(g.size-me.y,(camera.h-camera.y)/camera.zoom)*scale
+    const left=x-Math.min(mx,camera.x/camera.zoom)*scale
+    const right=x+Math.min(g.size-mx,(camera.w-camera.x)/camera.zoom)*scale
+    const top=y-Math.min(my,(camera.y-camera.top)/camera.zoom)*scale
+    const bottom=y+Math.min(g.size-my,(camera.h-camera.y)/camera.zoom)*scale
     ctx.save()
     ctx.beginPath()
     ctx.arc(x,y,r-1,0,Math.PI*2)
@@ -201,7 +230,7 @@ function radar(p,g,x,y,r,camera) {
   }
   for(const q of order) {
     if(q===me || !q.cells.length) continue
-    const dx=q.x-me.x,dy=q.y-me.y
+    const dx=lerpPos(q.x,q.px,alpha)-mx,dy=lerpPos(q.y,q.py,alpha)-my
     if(dx*dx+dy*dy>range*range) continue
     const danger=q.cells.some(c=>me.cells.some(m=>c.mass>=m.mass*1.2))
     disk(x+dx/range*(r-4),y+dy/range*(r-4),Math.max(1.9,r*.049),danger?coral:'#b5adff',null)

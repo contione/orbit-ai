@@ -9,18 +9,30 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     name:typeof saved.name==='string'?saved.name:'',sound:saved.sound!==false,music:saved.music!==false,
     scores:Array.isArray(saved.scores)?saved.scores.filter(r=>r && Number.isFinite(r.peak)).slice(0,5):[],
     query:'',changedAt:-1,nativeInput:platform.nativeInput,ejectPointer:null,
+    holdingEject:false,splitFlash:0,newBest:false,
     screen:'lobby',page:0,group:0,t:0,tip:'',stick:null,game:null
   }
-  let lag=0,tipEnd=0,audio,lastEvent,lastTotal=0
+  let lag=0,tipEnd=0,audio,lastEvent,lastTotal=0,swipe=null
   let density=1,ceiling=1,uiCeiling=1,slowFrames=0,normalFrames=0,skipSamples=0
   let paintedVersion=-1,paintedHover='',paintedSound
   const keys=new Set()
   const pressed=(a,b)=>Number(keys.has(a)||keys.has(b))
   const idle={dx:0,dy:0}
+  function syncMouse(a) {
+    a.x=s.camera?.x??s.w/2
+    a.y=s.camera?.y??(s.h+s.top)/2
+    const vx=a.mx-a.x,vy=a.my-a.y,length=Math.hypot(vx,vy)
+    if (length<=3) {a.dx=a.dy=0;return}
+    const magnitude=Math.min(1,(length-3)/73)
+    a.dx=vx/length*magnitude
+    a.dy=vy/length*magnitude
+  }
   function movement() {
     const dx=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')
     const dy=pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp')
-    return dx||dy?{dx,dy}:s.stick||idle
+    if (dx||dy) return {dx,dy}
+    if (s.stick?.id==='mouse') syncMouse(s.stick)
+    return s.stick||idle
   }
   function ejectMode() {
     if (s.game.me.cells.length<2) return 'aim'
@@ -36,6 +48,9 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     const playing=s.screen==='play' && s.sound && s.music
     const update=platform.effects?.soundtrack || platform.soundtrack
     update?.(playing,restart)
+  }
+  function haptic(kind) {
+    if (!platform.reduced) platform.haptic?.(kind)
   }
   const tones={ready:760,token:680,eject:245,burst:870,spike:130,tap:440,split:410,
     eat:325,merge:550,loss:195,gold:980,bolt:890,packet:590,win:970,over:210}
@@ -112,10 +127,17 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
   function go(screen) {
     if (s.screen==='gallery' && platform.finishEdit) platform.finishEdit()
     s.screen=screen
-    if (screen!=='play') soundtrack()
+    if (screen!=='play') {
+      soundtrack()
+      s.alpha=1
+      s.dt=undefined
+    }
     keys.clear()
     s.stick=null
     s.ejectPointer=null
+    s.holdingEject=false
+    s.splitFlash=0
+    swipe=null
     s.tip=''
     p.frame.hover=''
     lag=0
@@ -135,6 +157,9 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       const a=rest[j];rest[j]=rest[i];rest[i]=a
     }
     s.game=arena([s.skin,...rest],s.name.trim())
+    s.newBest=false
+    s.alpha=1
+    s.dt=0
     lastEvent=null
     lastTotal=0
     save()
@@ -198,6 +223,10 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
         tipEnd=s.t+1
         return
       }
+      if (cmd==='split') {
+        s.splitFlash=.14
+        haptic('light')
+      }
     } else if (['pause','help','scores'].includes(cmd)) go(cmd)
     if(cmd!=='start' && cmd!=='pause' && cmd!=='resume') chime(cmd==='eject'||cmd==='split'?cmd:'tap')
     // Skill inputs change physics immediately. Paint them on the next frame.
@@ -215,6 +244,7 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
       const g=s.game
       tune(dt)
       lag+=dt
+      s.splitFlash=Math.max(0,s.splitFlash-dt)
       const input=movement()
       while (lag>=1/60) {
         g.step(1/60,input.dx,input.dy)
@@ -230,19 +260,29 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
         }
         lag-=1/60
       }
+      if (!g.end && (input.dx || input.dy)) g.steer(input.dx,input.dy)
+      s.holdingEject=keys.has('KeyQ') || keys.has('KeyF') || s.ejectPointer!==null
+      s.alpha=lag*60
+      s.dt=dt
       const e=g.feedback[g.feedback.length-1]
       if (e && (lastEvent!==e || lastTotal!==e.total)) {
         lastEvent=e
         lastTotal=e.total
         if(e.kind!=='eject') chime(e.kind)
+        if(e.kind==='eat'||e.kind==='spike'||e.kind==='loss') {
+          haptic(e.kind==='eat'?'light':'medium')
+        }
       }
       if (g.end) {
+        const bestBefore=s.scores.length?s.scores[0].peak:0
+        s.newBest=g.peak>bestBefore && g.peak>45
         s.scores.push({name:g.me.name,id:s.skin.id,rank:g.rank,peak:g.peak})
         s.scores.sort((a,b)=>b.peak-a.peak || a.rank-b.rank)
         s.scores=s.scores.slice(0,5)
         save()
         go('over')
         chime(g.rank===1?'win':'over')
+        haptic('medium')
       }
     } else if (platform.idle && (s.screen!=='lobby' || platform.reduced) &&
       paintedVersion===p.version && paintedHover===p.frame.hover && paintedSound===platform.effects?.status() &&
@@ -252,26 +292,45 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     render()
   }
   function key(code,down) {
-    if (!down) {keys.delete(code);return}
+    if (!down) {
+      keys.delete(code)
+      s.holdingEject=keys.has('KeyQ') || keys.has('KeyF') || s.ejectPointer!==null
+      return
+    }
     if (code==='Escape' || code==='KeyP') {
       if(s.screen==='play') act('pause')
       else if(s.screen==='pause') act('resume')
-      else if(!s.game) act('back')
+      else if(code==='Escape' && s.screen==='over') act('home')
+      else if(code==='Escape' && !s.game) act('back')
+    } else if (s.screen==='pause') {
+      if (code==='Enter') act('resume')
+    } else if (s.screen==='over') {
+      if (code==='Enter') act('start')
     } else if (s.screen==='lobby') {
       if (code==='Enter') act('start')
       if (code==='ArrowLeft'||code==='KeyA') act('left')
       if (code==='ArrowRight'||code==='KeyD') act('right')
     } else if(s.screen==='gallery' && s.pages>1) {
-      if (code==='ArrowLeft'||code==='ArrowRight') act(code==='ArrowLeft'?'previous':'next')
+      if (code==='ArrowLeft'||code==='ArrowUp') act('previous')
+      else if (code==='ArrowRight'||code==='ArrowDown') act('next')
     } else if (s.screen==='play') {
       if (code==='KeyE') act('split')
-      else if (code==='KeyQ' || code==='KeyF') {keys.add(code);act('eject')}
+      else if (code==='KeyQ' || code==='KeyF') {keys.add(code);s.holdingEject=true;act('eject')}
       else if (/^(Key[WASD]|Arrow)/.test(code)) {keys.add(code);s.stick=null}
     }
   }
+  function wheel(delta) {
+    if (!delta) return
+    if (s.screen==='gallery' && s.pages>1) act(delta>0?'next':'previous')
+    else if (s.screen==='lobby') act(delta>0?'right':'left')
+  }
   function pointer(type,id,x,y) {
     if (type==='up'||type==='cancel') {
-      if (s.ejectPointer===id) s.ejectPointer=null
+      if (s.ejectPointer===id) {
+        s.ejectPointer=null
+        s.holdingEject=keys.has('KeyQ') || keys.has('KeyF')
+      }
+      if (swipe?.id===id) swipe=null
       if (id!=='mouse') p.frame.hover=''
       if (s.stick && s.stick.id===id && id!=='mouse') s.stick=null
       return
@@ -279,27 +338,42 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     const target=buttons.find(b=>Math.abs(x-b.x)<=b.w/2 && Math.abs(y-b.y)<=b.h/2)
     p.frame.hover=target?target.id:''
     if (type==='down' && target) {
-      if (target.id==='eject') s.ejectPointer=id
+      if (target.id==='eject') {s.ejectPointer=id;s.holdingEject=true}
       act(target.id)
       return
     }
-    if (s.screen!=='play') return
+    if (s.screen!=='play') {
+      if (id!=='mouse' && (s.screen==='gallery' || s.screen==='lobby')) {
+        if (type==='down') swipe={id,x,y}
+        else if (swipe?.id===id) {
+          const dx=x-swipe.x, dy=y-swipe.y
+          if (Math.abs(dx)>46 && Math.abs(dx)>Math.abs(dy)*1.3) {
+            swipe={id,x,y}
+            if (s.screen==='gallery' && s.pages>1) act(dx<0?'next':'previous')
+            else if (s.screen==='lobby') act(dx<0?'right':'left')
+          }
+        }
+      }
+      return
+    }
     if (id==='mouse') {
       if (target) return
-      s.stick={id,x:s.camera?.x??s.w/2,y:s.camera?.y??(s.h+s.top)/2,dx:0,dy:0}
-    } else if (type==='down' && !s.stick) s.stick={id,x,y,dx:0,dy:0}
+      s.stick={id,mx:x,my:y,x:0,y:0,dx:0,dy:0}
+      syncMouse(s.stick)
+      return
+    }
+    if (type==='down' && !s.stick) s.stick={id,x,y,dx:0,dy:0}
     const a=s.stick
     if (!a || a.id!==id) return
     const vx=x-a.x,vy=y-a.y
     const length=Math.hypot(vx,vy)
-    const deadzone=id==='mouse'?3:6
-    const radius=id==='mouse'?76:30
+    const deadzone=6, radius=30
     if (length<=deadzone) {a.dx=a.dy=0;return}
     const magnitude=Math.min(1,(length-deadzone)/(radius-deadzone))
     a.dx=vx/length*magnitude
     a.dy=vy/length*magnitude
     // Let the touch origin follow long swipes so a short pullback can turn.
-    if (id!=='mouse' && length>radius) {
+    if (length>radius) {
       a.x=x-a.dx*radius
       a.y=y-a.dy*radius
     }
@@ -315,6 +389,6 @@ function createRuntime(platform,skins,arena,paint,lobby,field,panel) {
     }
   }
   function hide() {if(s.screen==='play') act('pause')}
-  return {resize,tick,act,pointer,rename,key,hide,state:s,buttons}
+  return {resize,tick,act,pointer,wheel,rename,key,hide,state:s,buttons}
 }
 if (typeof module !== 'undefined') module.exports = createRuntime

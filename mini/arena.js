@@ -14,8 +14,9 @@ function createArena(skins, name, random = Math.random) {
   const position = () => 75 + random() * (size - 150)
   const distance = (a,b) => Math.hypot(a.x - b.x, a.y - b.y)
   function within(a,b,range) {
+    if (range<0) return false
     const dx=a.x-b.x, dy=a.y-b.y
-    return Math.abs(dx)<=range && Math.abs(dy)<=range && Math.hypot(dx,dy)<=range
+    return Math.abs(dx)<=range && Math.abs(dy)<=range && dx*dx+dy*dy<=range*range
   }
   const pilots = []
   const food = []
@@ -23,9 +24,10 @@ function createArena(skins, name, random = Math.random) {
   const spikes=[],effects=[]
   const spikeThreshold=150
   const spikeRadius=58
+  const snap = o => {o.px=o.x;o.py=o.y;return o}
   // Keep two landmarks close to the spawn and distribute the rest across lanes.
   function placeSpike(x,y) {
-    spikes.push({x,y,r:spikeRadius,cooldown:0,vx:0,vy:0,phase:y})
+    spikes.push({x,y,px:x,py:y,r:spikeRadius,cooldown:0,vx:0,vy:0,phase:y})
   }
   placeSpike(1320,1450)
   placeSpike(1750,1340)
@@ -42,10 +44,11 @@ function createArena(skins, name, random = Math.random) {
   const foodBuckets = Array.from(
     {length:bucketWidth*bucketWidth},()=>({items:[],count:0})
   )
+  function bucketCoord(v) {
+    return v<=0 ? 0 : v>=size ? bucketWidth-1 : (v/bucketSize)|0
+  }
   function bucketKey(x,y) {
-    const bx=Math.min(bucketWidth-1,Math.max(0,Math.floor(x/bucketSize)))
-    const by=Math.min(bucketWidth-1,Math.max(0,Math.floor(y/bucketSize)))
-    return by*bucketWidth+bx
+    return bucketCoord(y)*bucketWidth+bucketCoord(x)
   }
   function indexFood(f,index,key=bucketKey(f.x,f.y)) {
     const bucket=foodBuckets[key]
@@ -54,8 +57,15 @@ function createArena(skins, name, random = Math.random) {
     f._spatialIndex=index
   }
   function rebuildFoodIndex() {
-    for (const bucket of foodBuckets) bucket.count=0
-    for (let i=0;i<food.length;i++) indexFood(food[i],i)
+    for (let i=0;i<foodBuckets.length;i++) foodBuckets[i].count=0
+    for (let i=0;i<food.length;i++) {
+      const f=food[i]
+      const key=bucketCoord(f.y)*bucketWidth+bucketCoord(f.x)
+      const bucket=foodBuckets[key]
+      bucket.items[bucket.count++]=f
+      f._spatialCell=key
+      f._spatialIndex=i
+    }
   }
   function removeFood(f) {
     const bucket=foodBuckets[f._spatialCell]
@@ -118,7 +128,8 @@ function createArena(skins, name, random = Math.random) {
     }
     const mass = !p.bot ? 45 : Math.round(25 + random() * (first ? 65 : 50))
     Object.assign(p, {
-      x, y, mass, cells:[{x,y,mass,vx:0,vy:0,merge:0}], shield: p.bot ? (first ? 3 : 2) : 7,
+      x, y, px:x, py:y, mass, cells:[{x,y,px:x,py:y,mass,vx:0,vy:0,merge:0}],
+      shield: p.bot ? (first ? 3 : 2) : 7,
       dx:0, dy:0, aimX:1, aimY:0, merge:0, spikeGuard:0,
       think: random() * .25, haste:0, ejectWait:0
     })
@@ -133,10 +144,11 @@ function createArena(skins, name, random = Math.random) {
   const me = game.me = pilots[0]
   for (let i=0;i<1050;i++) {
     const kind = i < 22 ? 'gold' : i < 34 ? 'bolt' : 'token'
-    food.push({x:position(),y:position(),kind,color:i%6})
+    const x=position(),y=position()
+    food.push({x,y,px:x,py:y,vx:0,vy:0,kind,color:i%6,owner:null,source:null,age:0,_pulled:0,_spatialCell:0,_spatialIndex:i})
   }
-  Object.assign(food[0], {x:1680,y:1410})
-  Object.assign(food[22], {x:1250,y:1610})
+  snap(Object.assign(food[0], {x:1680,y:1410}))
+  snap(Object.assign(food[22], {x:1250,y:1610}))
   rank()
 
   function rank() {
@@ -223,9 +235,9 @@ function createArena(skins, name, random = Math.random) {
   function shoot(p,c,dx,dy) {
     c.mass-=10
     const offset=radius(c.mass)+16
-    food.push({kind:'packet',owner:p,source:c,age:0,
-      x:clamp(c.x+dx*offset,12), y:clamp(c.y+dy*offset,12),
-      vx:dx*ejectSpeed,vy:dy*ejectSpeed})
+    const x=clamp(c.x+dx*offset,12), y=clamp(c.y+dy*offset,12)
+    food.push({x,y,px:x,py:y,vx:dx*ejectSpeed,vy:dy*ejectSpeed,
+      kind:'packet',color:0,owner:p,source:c,age:0,_pulled:0,_spatialCell:0,_spatialIndex:food.length})
     indexFood(food[food.length-1],food.length-1)
     // Successive ejections should barely slow a moving cell.
     const recoil=48*Math.min(1,Math.sqrt(100/c.mass))
@@ -252,10 +264,12 @@ function createArena(skins, name, random = Math.random) {
       // Break perfect alignment on repeat splits. Otherwise collision resolution
       // can only push a whole row of cells along the same axis, even at a wall.
       const side=count===1?0:(i%2?1:-1)*r*.08
-      const child={x:clamp(c.x+p.aimX*r-p.aimY*side,r),y:clamp(c.y+p.aimY*r+p.aimX*side,r),
+      const cx=clamp(c.x+p.aimX*r-p.aimY*side,r), cy=clamp(c.y+p.aimY*r+p.aimX*side,r)
+      const child={x:cx,y:cy,px:cx,py:cy,
         mass:c.mass,vx:p.aimX*1260,vy:p.aimY*1260,merge:0}
       c.x=clamp(c.x+p.aimY*side,r)
       c.y=clamp(c.y-p.aimX*side,r)
+      snap(c)
       p.cells.push(child)
       splitCells.push(c,child)
     }
@@ -267,6 +281,7 @@ function createArena(skins, name, random = Math.random) {
     for (const c of p.cells) if (c.merge>top) top=c.merge
     p.merge=top
     center(p)
+    snap(p)
     return true
   }
 
@@ -274,23 +289,67 @@ function createArena(skins, name, random = Math.random) {
   function plan(p) {
     p.think = .18 + random() * .21
     let target, best=0, danger=false
+    const lead=p.cells[0]
     for (const q of pilots) {
       if (q===p || q.shield>0) continue
       for (const c of q.cells) {
         if (Math.abs(c.x-p.x)>420 || Math.abs(c.y-p.y)>420) continue
-        const run = c.mass > p.cells[0].mass*1.18
-        const hunt = c.mass*1.22 < p.cells[0].mass
+        const run = c.mass > lead.mass*1.18
+        const hunt = c.mass*1.22 < lead.mass
         const weight = run ? 3.1 : hunt ? 1.4 : 0
+        if (!weight) continue
         const score = weight * (420-distance(c,p))
         if (score>best) {target=c; best=score; danger=run}
       }
     }
-    if (!target) {
-      for (const f of food) {
-        const dx=f.x-p.x, dy=f.y-p.y
-        if (p.cells.length===1 && pickupLocked(f,p,p.cells[0])) continue
-        const score = (f.kind==='token' ? 1 : f.owner ? 14 : 10)/(dx*dx+dy*dy+1)
-        if (score>best) {target=f; best=score}
+    if (!target && food.length) {
+      const single=p.cells.length===1
+      const bx=bucketCoord(p.x), by=bucketCoord(p.y)
+      const left=Math.max(0,bx-3), right=Math.min(bucketWidth-1,bx+3)
+      const top=Math.max(0,by-3), bottom=Math.min(bucketWidth-1,by+3)
+      for (let iy=top;iy<=bottom;iy++) for (let ix=left;ix<=right;ix++) {
+        const bucket=foodBuckets[iy*bucketWidth+ix]
+        for (let i=0;i<bucket.count;i++) {
+          const f=bucket.items[i]
+          if (single && pickupLocked(f,p,lead)) continue
+          const dx=f.x-p.x, dy=f.y-p.y
+          const score=(f.kind==='token'?1:f.owner?14:10)/(dx*dx+dy*dy+1)
+          if (score>best || (score===best && target && f._spatialIndex<target._spatialIndex)) {
+            target=f; best=score
+          }
+        }
+      }
+      const minOut=Math.min(
+        left>0 ? p.x-left*bucketSize : Infinity,
+        right<bucketWidth-1 ? (right+1)*bucketSize-p.x : Infinity,
+        top>0 ? p.y-top*bucketSize : Infinity,
+        bottom<bucketWidth-1 ? (bottom+1)*bucketSize-p.y : Infinity
+      )
+      const outBound=minOut*minOut+1
+      if (best < 1/outBound || food.length<=64) {
+        target=undefined; best=0
+        for (const f of food) {
+          const dx=f.x-p.x, dy=f.y-p.y
+          if (single && pickupLocked(f,p,lead)) continue
+          const score = (f.kind==='token' ? 1 : f.owner ? 14 : 10)/(dx*dx+dy*dy+1)
+          if (score>best) {target=f; best=score}
+        }
+      } else if (best < 14/outBound) {
+        for (let i=0;i<34;i++) {
+          const f=food[i]
+          if (f.kind==='token') break
+          const dx=f.x-p.x, dy=f.y-p.y
+          const score=10/(dx*dx+dy*dy+1)
+          if (score>best || (score===best && target && i<target._spatialIndex)) {target=f; best=score}
+        }
+        for (let i=food.length-1;i>=0;i--) {
+          const f=food[i]
+          if (!f.owner) break
+          if (single && pickupLocked(f,p,lead)) continue
+          const dx=f.x-p.x, dy=f.y-p.y
+          const score=14/(dx*dx+dy*dy+1)
+          if (score>best || (score===best && target && i<target._spatialIndex)) {target=f; best=score}
+        }
       }
     }
     if (!target) return
@@ -300,7 +359,7 @@ function createArena(skins, name, random = Math.random) {
     if (danger && (p.y<150 || p.y>size-150)) dy=(size/2-p.y)*.15
     steer(p,dx,dy)
     if (p.mass>145 && !danger && !target.mass && random()<.013) eject(p)
-    if (!danger && target.mass && p.cells[0].mass>target.mass*2.8 && random()<.08) split(p)
+    if (!danger && target.mass && lead.mass>target.mass*2.8 && random()<.08) split(p)
   }
 
   function center(p) {
@@ -353,7 +412,8 @@ function createArena(skins, name, random = Math.random) {
         for(let i=0;i<pieces;i++){
           const angle=direction+i*Math.PI*2/pieces
           const dx=Math.cos(angle),dy=Math.sin(angle)
-          parts.push({x:clamp(c.x+r*dx,r),y:clamp(c.y+r*dy,r),vx:dx*725,vy:dy*725,mass,merge:cooldown})
+          const px=clamp(c.x+r*dx,r),py=clamp(c.y+r*dy,r)
+          parts.push({x:px,y:py,px,py,mass,vx:dx*725,vy:dy*725,merge:cooldown})
         }
         p.cells.splice(p.cells.indexOf(c),1,...parts)
         let top=0
@@ -365,6 +425,7 @@ function createArena(skins, name, random = Math.random) {
         spike.vx=spike.vy=0
         effects.push({x:spike.x,y:spike.y,life:.65})
         center(p)
+        snap(p)
         if (p===me) emit(c,'触刺 · 分裂 ×'+pieces,'spike')
         return
       }
@@ -402,12 +463,16 @@ function createArena(skins, name, random = Math.random) {
         const pad=radius(big.mass)
         big.x=clamp(big.x+(small.x-big.x)*share,pad)
         big.y=clamp(big.y+(small.y-big.y)*share,pad)
+        snap(big)
         big.vx+=(small.vx-big.vx)*share
         big.vy+=(small.vy-big.vy)*share
         big.merge=0
         cells[i]=big
         cells.splice(j,1)
-        if (p===me && cells.length===1) emit(big,'合体！','merge')
+        if (p===me && cells.length===1) {
+          emit(big,'合体！','merge')
+          effects.push({kind:'merge',x:big.x,y:big.y,r:pad,life:.36})
+        }
         break
       }
     }
@@ -458,11 +523,13 @@ function createArena(skins, name, random = Math.random) {
       const reach=r+(p.haste ? 90 : 24)
       for (const f of nearbyFood(c.x,c.y,reach)) {
         if (pickupLocked(f,p,c)) continue
-        const d=distance(c,f)
-        if (d>reach) continue
-        if (d>r+4) {
-          const pull=Math.min(1,dt*330/d)
-          moveFood(f,f.x+(c.x-f.x)*pull,f.y+(c.y-f.y)*pull)
+        const dx=c.x-f.x,dy=c.y-f.y,d2=dx*dx+dy*dy
+        if (d2>reach*reach) continue
+        const eatR=r+4
+        if (d2>eatR*eatR) {
+          if (!f.owner && f._pulled!==game.time) {f.px=f.x;f.py=f.y;f._pulled=game.time}
+          const pull=Math.min(1,dt*330/Math.sqrt(d2))
+          moveFood(f,f.x+dx*pull,f.y+dy*pull)
           continue
         }
         const value=f.owner?10:f.kind==='gold'?20:2
@@ -490,7 +557,11 @@ function createArena(skins, name, random = Math.random) {
           // Only the short tail of packets after this one changes position.
           food.splice(f._spatialIndex,1)
           for (let i=f._spatialIndex;i<food.length;i++) food[i]._spatialIndex=i
-        } else moveFood(f,position(),position())
+        } else {
+          f._pulled=0
+          moveFood(f,position(),position())
+          snap(f)
+        }
       }
     }
     center(p)
@@ -503,12 +574,19 @@ function createArena(skins, name, random = Math.random) {
     for (const p of pilots) {
       if (p.shield) continue
       for (const c of p.cells) {
+        let cr=radius(c.mass)
         for (const q of pilots) {
           if (p===q || q.shield) continue
           for (let i=q.cells.length-1;i>=0;i--) {
             const other=q.cells[i]
-            if (c.mass<other.mass*1.2 || !within(c,other,radius(c.mass)-radius(other.mass)*.22)) continue
+            if (c.mass<other.mass*1.2) continue
+            const dx=c.x-other.x, dy=c.y-other.y
+            if (Math.abs(dx)>cr || Math.abs(dy)>cr) continue
+            const range=cr-radius(other.mass)*.22
+            if (range<0 || dx*dx+dy*dy>range*range) continue
+            effects.push({kind:'eat',x:other.x,y:other.y,r:radius(other.mass),color:p.skin?.color,life:.38})
             c.mass+=other.mass*.8
+            cr=radius(c.mass)
             q.cells.splice(i,1)
             if (q.cells.length<2) {
               q.merge=0
@@ -544,7 +622,14 @@ function createArena(skins, name, random = Math.random) {
   function step(dt,dx=0,dy=0) {
     if (game.end) return
     game.time=Math.max(0,game.time-dt)
-    for(const spike of spikes) spike.cooldown=Math.max(0,spike.cooldown-dt)
+    for(const spike of spikes) {
+      spike.px=spike.x;spike.py=spike.y
+      spike.cooldown=Math.max(0,spike.cooldown-dt)
+    }
+    for (const p of pilots) {
+      p.px=p.x;p.py=p.y
+      for (const c of p.cells) {c.px=c.x;c.py=c.y}
+    }
     for(let i=effects.length-1;i>=0;i--) if((effects[i].life-=dt)<=0) effects.splice(i,1)
     for (let i=feedback.length-1;i>=0;i--) {
       if ((feedback[i].life-=dt)<=0) feedback.splice(i,1)
@@ -554,6 +639,7 @@ function createArena(skins, name, random = Math.random) {
     for (let i=food.length-1;i>=0;i--) {
       const f=food[i]
       if (!f.owner) break // ejected packets are appended after permanent tokens
+      f.px=f.x;f.py=f.y
       f.age+=dt
       if (f.age>=12) {food.splice(i,1);continue}
       f.x=clamp(f.x+f.vx*dt,12)

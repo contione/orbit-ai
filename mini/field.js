@@ -1,6 +1,8 @@
 const worldMap=typeof module!=='undefined'?require('./scenery'):{scenery,radar,spikes}
-const tagXs=[],tagYs=[]
+const tagXs=[],tagYs=[],labels=[],shotByCell=new Map(),visProbe={x:0,y:0}
 const clock=n=>('0'+n).slice(-2)
+const ix=(o,a)=>o.px===undefined||a>=1?o.x:o.px+(o.x-o.px)*a
+const iy=(o,a)=>o.py===undefined||a>=1?o.y:o.py+(o.y-o.py)*a
 const skillControls=[
   ['split','分裂','E','violet',55,63,38],
   ['eject','吐出','Q','coral',139,90,32]
@@ -36,12 +38,13 @@ function drawAim(p,angle,x,y,r,scale,ready,primary=true) {
   ctx.restore()
 }
 
-function updateCamera(s,reduced,compact) {
+function updateCamera(s,reduced,compact,alpha) {
   const {w,h,top,game:g}=s
   const {me}=g,height=h-top
+  const mx=ix(me,alpha),my=iy(me,alpha)
   let left=0,right=0,above=0,below=0
   for (const c of me.cells) {
-    const r=g.radius(c.mass),dx=c.x-me.x,dy=c.y-me.y
+    const r=g.radius(c.mass),dx=ix(c,alpha)-mx,dy=iy(c,alpha)-my
     left=Math.max(left,r-dx)
     right=Math.max(right,r+dx)
     above=Math.max(above,r-dy)
@@ -60,10 +63,10 @@ function updateCamera(s,reduced,compact) {
   const target=Math.min(solo/(1+.2*spread),w*.78/spanX,available*.825/spanY)
   if(s.camera?.game!==g || w!==s.camera.w || h!==s.camera.h || top!==s.camera.top) {
     s.camera={game:g,w,h,top,zoom:target,time:g.time,radii:new WeakMap(),angles:new WeakMap(),
-      focusX:me.x,focusY:me.y}
+      focusX:mx,focusY:my}
   }
   const camera=s.camera
-  const elapsed=Math.max(0,camera.time-g.time)
+  const elapsed=s.dt!==undefined ? s.dt : Math.max(0,camera.time-g.time)
   const rate=target<camera.zoom?10:3.5
   const eased=camera.zoom+(target-camera.zoom)*(reduced?1:1-Math.exp(-rate*elapsed))
   // Leave room for arrows even on the first frame of a rapid chain of splits.
@@ -71,8 +74,8 @@ function updateCamera(s,reduced,compact) {
   camera.time=g.time
   const zoom=camera.zoom
   const follow=reduced?1:1-Math.exp(-16*elapsed)
-  camera.focusX+=(me.x-camera.focusX)*follow
-  camera.focusY+=(me.y-camera.focusY)*follow
+  camera.focusX+=(mx-camera.focusX)*follow
+  camera.focusY+=(my-camera.focusY)*follow
   // Keep the actual pilot origin for aiming, even while following a new
   // center of mass. Push away from walls only as far as the group allows.
   function project(position,focus,viewport,limit,before,after,start,end) {
@@ -81,9 +84,9 @@ function updateCamera(s,reduced,compact) {
     const center=viewport/2+inset+(position-focus)*zoom
     return Math.max(start+before*zoom,Math.min(viewport-end-after*zoom,center))
   }
-  camera.x=project(me.x,camera.focusX,w,compact ? .23 : .25,left,right,w*.05,w*.05)
+  camera.x=project(mx,camera.focusX,w,compact ? .23 : .25,left,right,w*.05,w*.05)
   const verticalLimit=height<480 ? .09 : height<640 ? .14 : .21
-  camera.y=top+project(me.y,camera.focusY,height,compact?verticalLimit:.24,above,below,headroom,floor)
+  camera.y=top+project(my,camera.focusY,height,compact?verticalLimit:.24,above,below,headroom,floor)
   return elapsed
 }
 
@@ -92,50 +95,62 @@ function drawField(p,s,platform) {
   const {w,h,top,game:g}=s
   const {me,order}=g
   const t=platform.reduced?0:s.t
+  const alpha=platform.reduced||s.alpha===undefined?1:s.alpha
   const compact=w<920 || h-top<610
-  const elapsed=updateCamera(s,platform.reduced,compact)
+  const elapsed=updateCamera(s,platform.reduced,compact,alpha)
   const {camera}=s,zoom=camera.zoom
   const ease=platform.reduced?1:1-Math.exp(-22*elapsed)
   const turnEase=platform.reduced?1:1-Math.exp(-26*elapsed)
-  const cx=camera.x-me.x*zoom, cy=camera.y-me.y*zoom
+  const mx=ix(me,alpha),my=iy(me,alpha)
+  const cx=camera.x-mx*zoom, cy=camera.y-my*zoom
   const viewLeft=-cx/zoom,viewRight=(w-cx)/zoom
   const viewTop=-cy/zoom,viewBottom=(h-cy)/zoom
-  worldMap.scenery(p,s,zoom,cx,cy,platform.reduced)
+  worldMap.scenery(p,s,zoom,cx,cy,platform.reduced,alpha)
   ctx.save()
   ctx.translate(cx,cy);ctx.scale(zoom,zoom)
   const visible=(q,r)=>q.x>viewLeft-r && q.x<viewRight+r && q.y>viewTop-r && q.y<viewBottom+r
+  const visibleXY=(x,y,r)=>x>viewLeft-r && x<viewRight+r && y>viewTop-r && y<viewBottom+r
   const tokenSize=Math.min(10,Math.max(5,4.4/zoom))
   const tokenWave=Math.sin(t*4)*1.6
   for (let i=g.food.length-1;i>=0;i--) {
     const f=g.food[i]
-    if(!visible(f,27)) continue
-    if (f.kind==='token') token(f.x,f.y,tokenSize*(.88+(i%4)*.075),s.map==='grid'?'gem':f.kind,f.color)
+    const moving=Boolean(f.owner || f._pulled===g.time)
+    const fx=moving?ix(f,alpha):f.x, fy=moving?iy(f,alpha):f.y
+    if(!visibleXY(fx,fy,27)) continue
+    if (f.kind==='token') token(fx,fy,tokenSize*(.88+(i%4)*.075),s.map==='grid'?'gem':f.kind,f.color)
     else {
       if (f.owner && f.age<.45 && !platform.reduced) {
         const tail=Math.min(.055,f.age)
-        line([f.x-f.vx*tail,f.y-f.vy*tail,f.x,f.y],10,'#ff876167')
-        line([f.x-f.vx*tail*.8,f.y-f.vy*tail*.8,f.x,f.y],3,coral)
+        line([fx-f.vx*tail,fy-f.vy*tail,fx,fy],10,'#ff876167')
+        line([fx-f.vx*tail*.8,fy-f.vy*tail*.8,fx,fy],3,coral)
       }
-      token(f.x,f.owner?f.y:f.y+tokenWave,Math.max(16,11/zoom),f.kind)
+      token(fx,f.owner?fy:fy+tokenWave,Math.max(16,11/zoom),f.kind)
     }
   }
   const ejectPlan=g.planEject(me,s.ejectMode||'aim')
-  const shotByCell=new Map()
+  shotByCell.clear()
   for (const shot of ejectPlan.shots) shotByCell.set(shot.cell,shot)
   const primary=largestCell(me)
+  let minMyMass=Infinity, maxMyMass=0
+  for (const c of me.cells) {
+    if (c.mass<minMyMass) minMyMass=c.mass
+    if (c.mass>maxMyMass) maxMyMass=c.mass
+  }
   const aimY=c=>shotByCell.get(c)?.dy ?? me.aimY
   const changedCount=camera.count!==me.cells.length
   camera.count=me.cells.length
   for (let j=order.length-1;j>=0;j--) {
     const a=order[j]
     if(a.merge>0 && a.merge<1.3 && !platform.reduced) {
+      const ax=ix(a,alpha),ay=iy(a,alpha)
       for (const c of a.cells) {
-        line([a.x,a.y,c.x,c.y],7,'#4fe8fb2a')
-        line([a.x,a.y,c.x,c.y],1.5,'#85fffba9')
+        const ccx=ix(c,alpha),ccy=iy(c,alpha)
+        line([ax,ay,ccx,ccy],7,'#4fe8fb2a')
+        line([ax,ay,ccx,ccy],1.5,'#85fffba9')
       }
     }
   }
-  const labels=[]
+  labels.length=0
   function drawPilotCells(aboveSpike) {
     for (let j=order.length-1;j>=0;j--) {
       const a=order[j]
@@ -149,47 +164,54 @@ function drawField(p,s,platform) {
           if (!changedCount && prev && Math.abs(prev-r)<r*.25) r=prev+(r-prev)*ease
           camera.radii.set(c,r)
         }
-        if (!visible(c,r+45)) continue
+        const ccx=ix(c,alpha),ccy=iy(c,alpha)
+        if (!visibleXY(ccx,ccy,r+45)) continue
         if (a.haste) {
           ctx.save()
-          ctx.translate(c.x,c.y)
+          ctx.translate(ccx,ccy)
           ctx.rotate(Math.atan2(a.aimY,a.aimX))
           const length=r*2.9
           image('trail',-length*.52,0,length,r*2.22)
           ctx.restore()
         }
-        const threat=a!==me && !a.shield && me.cells.some(cell=>cell.mass*1.2<=c.mass)
-        disk(c.x,c.y+r*.16,r*1.04,'#03081e70',null)
-        ball(a.skin,c.x,c.y,r)
-        if (a.shield) disk(c.x,c.y,r+5/zoom,null,'#89bdff',1.8/zoom)
-        else if (threat) disk(c.x,c.y,r+4/zoom,null,'#ff7658',2/zoom)
-        else if (a===me) disk(c.x,c.y,r+4/zoom,null,mint,2/zoom)
-        if (c===ejectPlan.receiver) disk(c.x,c.y,r+8/zoom,null,'#72ffcf',2.5/zoom)
-        if (c===main) labels.push({a,c,r,top1:j===0})
-        else if (a===me && me.cells.length===2 && r*zoom>40 && Math.abs(c.x-main.x)*zoom>96) {
-          labels.push({a,c,r,massOnly:true})
+        const threat=a!==me && !a.shield && minMyMass*1.2<=c.mass
+        const prey=a!==me && !a.shield && !threat && !me.shield && maxMyMass>=c.mass*1.2
+        disk(ccx,ccy+r*.16,r*1.04,'#03081e70',null)
+        ball(a.skin,ccx,ccy,r)
+        if (a.shield) {
+          if (a.shield<2 && !platform.reduced) ctx.globalAlpha=.38+.62*(.5+.5*Math.sin(t*14))
+          disk(ccx,ccy,r+5/zoom,null,'#89bdff',1.8/zoom)
+          ctx.globalAlpha=1
+        } else if (threat) disk(ccx,ccy,r+4/zoom,null,'#ff7658',2/zoom)
+        else if (prey) disk(ccx,ccy,r+3.5/zoom,null,'#5efca1b8',1.7/zoom)
+        else if (a===me) disk(ccx,ccy,r+4/zoom,null,me.cells.length>1 && !c.merge?'#9effe6':mint,2/zoom)
+        if (c===ejectPlan.receiver) disk(ccx,ccy,r+8/zoom,null,'#72ffcf',2.5/zoom)
+        if (c===main) labels.push({a,c,cx:ccx,cy:ccy,r,top1:j===0,massOnly:false})
+        else if (a===me && me.cells.length===2 && r*zoom>40 && Math.abs(ccx-ix(main,alpha))*zoom>96) {
+          labels.push({a,c,cx:ccx,cy:ccy,r,top1:false,massOnly:true})
         }
       }
     }
   }
   // Small cells can hide under spikes; cells big enough to burst render above them.
   drawPilotCells(false)
-  worldMap.spikes(p,g,visible,zoom,platform.reduced)
+  worldMap.spikes(p,g,visible,zoom,platform.reduced,alpha)
   drawPilotCells(true)
   ctx.restore()
   // Keep labels clear of siblings in the same column as the marked cell.
   function labelEdge(c,side,halfWidth) {
-    let edge=side*c.y+(camera.radii.get(c) || g.radius(c.mass))
+    const ckx=ix(c,alpha), cky=iy(c,alpha)
+    let edge=side*cky+(camera.radii.get(c) || g.radius(c.mass))
     for (const other of me.cells) {
       if (other===c) continue
       const r=camera.radii.get(other) || g.radius(other.mass)
-      if (Math.abs(other.x-c.x)<r+halfWidth/zoom) edge=Math.max(edge,side*other.y+r)
+      if (Math.abs(ix(other,alpha)-ckx)<r+halfWidth/zoom) edge=Math.max(edge,side*iy(other,alpha)+r)
     }
     return cy+side*edge*zoom
   }
   // Render crowns, names and mass tags in 1:1 screen space so text is never scaled blurry.
-  for (const {a,c,r,top1,massOnly} of labels) {
-    const sx=Math.round(cx+c.x*zoom), sy=Math.round(cy+c.y*zoom), sr=r*zoom
+  for (const {a,c,cx:ccx,cy:ccy,r,top1,massOnly} of labels) {
+    const sx=Math.round(cx+ccx*zoom), sy=Math.round(cy+ccy*zoom), sr=r*zoom
     const direction=a===me?aimY(c):0
     const upper=a===me?labelEdge(c,-1,16):sy-sr
     const lower=a===me?labelEdge(c,1,massOnly?36:60):sy+sr
@@ -223,16 +245,17 @@ function drawField(p,s,platform) {
     const r=camera.radii.get(cell) || g.radius(cell.mass)
     const isShooter=Boolean(shot)
     const scale=crowded?(isShooter?.78:.64):(compact?1:1.17)*(isShooter?1:.84)
-    drawAim(p,angle,cx+cell.x*zoom,cy+cell.y*zoom,r*zoom,scale,cell.mass>=32,isShooter)
+    drawAim(p,angle,cx+ix(cell,alpha)*zoom,cy+iy(cell,alpha)*zoom,r*zoom,scale,cell.mass>=32,isShooter)
   }
   let lastX,lastY
+  const primaryScreenX=primary?cx+ix(primary,alpha)*zoom:0
   for(let i=g.feedback.length-1,shown=0;i>=0 && shown<2;i--) {
     const e=g.feedback[i]
     const anchor=me.cells.includes(e.cell)?e.cell:primary
     if (!anchor) break
     const half=e.label.length<=10?52:92
-    const x=Math.max(half,Math.min(w-half,cx+anchor.x*zoom))
-    const nearPrimary=Math.abs(x-(cx+primary.x*zoom))<half+16
+    const x=Math.max(half,Math.min(w-half,cx+ix(anchor,alpha)*zoom))
+    const nearPrimary=Math.abs(x-primaryScreenX)<half+16
     const crown=me===order[0] && nearPrimary
     let y=labelEdge(anchor,-1,half)-(me.haste?69:27)-(crown?22:0)
     if (aimY(anchor)<-.52) y-=26
@@ -248,11 +271,13 @@ function drawField(p,s,platform) {
   for (let i=-1;i<order.length;i++) {
     const a=i===-1?me:order[i]
     if(i>=0 && a===me) continue
-    if (!a.haste || !a.cells.length || !visible(a,0)) continue
+    if (!a.haste || !a.cells.length) continue
+    visProbe.x=ix(a,alpha);visProbe.y=iy(a,alpha)
+    if (!visible(visProbe,0)) continue
     const c=largestCell(a)
     const margin=compact?116:158
-    const x=Math.max(margin,Math.min(w-margin,cx+c.x*zoom))
-    const upper=a===me?labelEdge(c,-1,margin):cy+(c.y-g.radius(c.mass))*zoom
+    const x=Math.max(margin,Math.min(w-margin,cx+ix(c,alpha)*zoom))
+    const upper=a===me?labelEdge(c,-1,margin):cy+(iy(c,alpha)-g.radius(c.mass))*zoom
     const y=upper-(a===order[0]?54:33)-(a===me && aimY(c)<-.52?26:0)
     if (y<top+82 || y>h-30) continue
     if (a!==me) {
@@ -271,11 +296,12 @@ function drawField(p,s,platform) {
     ctx.globalAlpha=1
   }
 
-  const hud=(x,y,w,h,r=14)=>box(x,y,w,h,r,'#0c121dd4',1,'#ffffff24')
+  const hud=(x,y,w,h,r=14,stroke='#ffffff24')=>box(x,y,w,h,r,'#0c121dd4',1,stroke)
   const y=top+(compact?35:44)
   const sec=Math.ceil(g.time)
+  const urgent=sec<=10 && sec>0
   const clockW=compact?Math.min(132,w*.255):178
-  hud(w/2,y,clockW,compact?42:50,15)
+  hud(w/2,y,clockW,compact?42:50,15,urgent?'#ff9d8c78':'#ffffff24')
   text(clock(Math.floor(sec/60))+':'+clock(sec%60),w/2,y-4,compact?19:26,sec<=10?coral:white,clockW-16,'center',700)
   const start=w/2-clockW*.34, end=w/2+clockW*.34
   const barY=y+(compact?12:15)
@@ -342,7 +368,7 @@ function drawField(p,s,platform) {
     p.brand(106,y,177,37)
     if(w>1160) text('T O K E N   A R E N A',220,y,13,muted,153,'left')
     const rail=top+84
-    worldMap.radar(p,g,92,rail+70,68,camera)
+    worldMap.radar(p,g,92,rail+70,68,camera,alpha)
     hud(98,rail+176,154,44)
     token(41,rail+176,7)
     text(Math.round(me.mass),82,rail+175,21,white,59)
@@ -385,7 +411,7 @@ function drawField(p,s,platform) {
       text(Math.round(me.mass),x+102,py,14,mint,50,'right',700)
     }
   }
-  if (compact && h-top>570) worldMap.radar(p,g,49,top+115,35,camera)
+  if (compact && h-top>570) worldMap.radar(p,g,49,top+115,35,camera,alpha)
   if (status) {
     const warn=Boolean(s.tip)
     const sy=y+(compact?43:49)
@@ -394,35 +420,44 @@ function drawField(p,s,platform) {
     box(w/2,sy,sw,26,13,'#091627ed',1,tint+'50')
     text(status,w/2,sy,13,tint,sw-12)
   }
-  drawSkills(p,s,platform,ejectPlan)
+  drawSkills(p,s,platform,ejectPlan,maxMyMass)
 }
 
-function drawSkills(p,s,platform,ejectPlan) {
+function drawSkills(p,s,platform,ejectPlan,maxMyMass) {
   const {w,h,game:g}=s
   const {me}=g
-  const {line,disk,white}=p
-  const canEject=ejectPlan.shots.some(shot=>shot.cell.mass>=32)
+  const { disk,white,mint }=p
+  let maxShotMass=0
+  for (const shot of ejectPlan.shots) if (shot.cell.mass>maxShotMass) maxShotMass=shot.cell.mass
+  const canEject=maxShotMass>=32
   const scale=Math.min(w/360,h/360,platform.touch?1:1.22)
   for(const [id,label,key,colorName,dx,dy,radius] of skillControls) {
     const color=p[colorName]
     const cool=id==='eject'?me.ejectWait/g.ejectInterval:0
-    const locked=id==='split'?me.cells.length>=g.maxCells || !me.cells.some(c=>c.mass>=g.splitThreshold):!canEject
+    const atCap=id==='split' && me.cells.length>=g.maxCells
+    const locked=id==='split'?atCap || maxMyMass<g.splitThreshold:!canEject
+    const charge=locked && !atCap ? Math.min(.97,id==='split'?maxMyMass/g.splitThreshold:maxShotMass/32) : 0
     const x=w-dx*scale,y=h-dy*scale,r=radius*scale
-    const held=id==='eject' && s.ejectPointer!==null
+    const held=id==='eject' ? Boolean(s.ejectPointer!==null || s.holdingEject) : s.splitFlash>0
     const active=p.frame.hover===id || held
     p.hit(id,label+(platform.touch?'':' '+key),x,y,r*2,r*2)
     const ctx=p.ctx
-    p.skillFace(id,x,y,r,color,active,locked)
+    p.skillFace(id,x,y,r*(held?.96:1),color,active,locked)
     if(cool>0) {
       ctx.beginPath()
       ctx.arc(x,y,r-3,-Math.PI/2,Math.PI*(1.5-2*cool))
       p.path(null,white,2)
+    } else if (charge>.05) {
+      ctx.beginPath()
+      ctx.arc(x,y,r-2.5,-Math.PI/2,-Math.PI/2+Math.PI*2*charge)
+      p.path(null,color+'88',1.8)
     }
   }
   if (platform.touch) {
     const {x,y,dx,dy}=s.stick || {x:70,y:h-82,dx:0,dy:0}
-    disk(x,y,48,'#0a0f188c','#ffffff26',1.4)
-    disk(x+dx*30,y+dy*30,20,s.stick?'#ffffff':'#ffffffdc','#0a0f1838',1.2)
+    disk(x,y,48,'#0a0f188c',s.stick?'#43f7fa4a':'#ffffff26',1.4)
+    if (me.cells.length>1) disk(x,y,19.5,null,'#72ffcf2e',1)
+    disk(x+dx*30,y+dy*30,20,s.stick?'#ffffff':'#ffffffdc',s.stick?mint:'#0a0f1838',s.stick?1.6:1.2)
   }
 }
 if (typeof module !== 'undefined') module.exports = drawField

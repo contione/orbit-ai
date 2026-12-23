@@ -1,6 +1,6 @@
 function drawPanel(p,s,buttons) {
   const {w,h,top,screen,game,skin,skins}=s
-  const {ctx,white,panel,violet,mint,border,box,text,button,hit,ball,image,layer}=p
+  const {ctx,white,panel,violet,mint,border,box,text,button,hit,ball,layer}=p
   const titles={gallery:'球球图鉴',scores:'本地战绩',help:'怎么玩',pause:'暂停中',over:'本局结算'}
   const tall=screen==='gallery', width=tall?532:404
   const height=tall?705:screen==='pause'?(s.fullLabel?434:372):screen==='help'?526:466
@@ -18,6 +18,7 @@ function drawPanel(p,s,buttons) {
       const list=skins.filter(a=>(!s.group || groups[s.group]===a.group) &&
         (!query || (a.name+' '+a.id+' '+a.model).toLowerCase().includes(query)))
       const pages=Math.max(1,Math.ceil(list.length/16))
+      if (s.page>=pages) s.page=pages-1
       box(0,105,476,53,16,'#060e27',1.5,border)
       p.icon('search',-211,105,28)
       hit('search','搜索球球或模型',-11,105,385,48)
@@ -65,7 +66,9 @@ function drawPanel(p,s,buttons) {
         const y=88+i*35
         box(-147,y,61,32,10,i%2?'#352869':'#104458',1,i%2?violet:mint)
         text(label,-147,y,15)
-        if(symbol==='spike') image('spike',-96,y,29)
+        if(symbol==='spike') {
+          ctx.save();ctx.translate(-96,y);p.thorn(12,false);ctx.restore()
+        }
         else if(symbol) p.icon(symbol,-96,y,22,symbol==='split'?violet:p.coral)
         text(str,symbol?-77:-103,y,15,white,symbol?256:285,'left',600)
       })
@@ -105,9 +108,13 @@ function drawPanel(p,s,buttons) {
     } else {
       ball(skin,0,124,43)
       if (game.rank===1) p.crown(0,76,46,34)
-      text(game.end,0,199,23,white,360,undefined,700)
+      if (s.newBest) {
+        box(0,173,84,22,11,'#facc1524',1,'#facc1588')
+        text('★ 新纪录',0,173,12.5,'#fde047',76,'center',700)
+      }
+      text(game.end,0,s.newBest?204:199,23,white,360,undefined,700)
       ;[['排名',game.rank+'/'+game.order.length,game.rank===1?'#fde047':white],
-        ['峰值 Token',game.peak,mint],['吞噬对手',game.kills,white]].forEach(([a,b,col],i)=>{
+        ['峰值 Token',game.peak,s.newBest?'#fde047':mint],['吞噬对手',game.kills,white]].forEach(([a,b,col],i)=>{
         const cx=(i-1)*118
         box(cx,255,110,66,13,'#ffffff0c',1,'#ffffff1c')
         text(a,cx,239,13,'#b6c9e8')
